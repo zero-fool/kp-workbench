@@ -70,6 +70,11 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 
+/* P1-11：主题切换过渡——仅切换瞬间挂 class，让颜色/边框平滑渐变；类移除后零常驻 transition 开销。
+   只约束颜色类属性，不碰 transform/opacity，避免干扰抽屉/弹窗等位移动画。 */
+html.theme-switching,
+html.theme-switching *{transition:background-color .22s ease,color .22s ease,border-color .22s ease,box-shadow .22s ease,fill .22s ease,stroke .22s ease!important}
+
 *{box-sizing:border-box}
 /* 修复：弹窗/抽屉等元素用 hidden 隐藏时，必须真正不渲染，
    否则 display:grid 等会覆盖 [hidden] 导致遮罩常驻、界面全被拦截点不了。 */
@@ -1187,6 +1192,10 @@ button.ghost.small-secondary{opacity:.85}
 .qqd-panel{margin-top:10px}
 .qqd-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .qqd-err{margin-top:6px;font-size:12px;color:var(--danger);word-break:break-word}
+.qqd-err .err-hint{color:var(--ink-soft);margin-top:4px;font-size:11px;line-height:1.6}
+/* P1-8：一键切 OneBot 中转时给目标卡片一个短暂高亮脉冲，引导视线 */
+.dice-channel-card.flash{animation:qqdFlash 1.6s ease}
+@keyframes qqdFlash{0%,100%{box-shadow:0 0 0 0 rgba(0,0,0,0)}30%,70%{box-shadow:0 0 0 3px var(--accent)}}
 .qqd-verify{margin-top:8px;border:1px dashed var(--line);border-radius:10px;padding:10px;background:color-mix(in srgb,var(--line) 10%,transparent)}
 .qqd-inline{display:flex;gap:6px;margin-top:6px}
 .qqd-inline input{flex:1;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);font-family:monospace}
