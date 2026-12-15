@@ -4,3 +4,11 @@ resources/dice-next/
 tools/wine/
 .ecache/
 *.zip
+
+# 运行期用户数据与工作区上传物：本地保留，禁止入库（WP-03）
+data/
+.uploads/
+
+# 自有模组派生文档/测试页：内容来自模组正文，禁止入库（WP-03）
+/日夜行人模组3.23-真实AI分幕验证报告.docx
+/关系网测试.html
