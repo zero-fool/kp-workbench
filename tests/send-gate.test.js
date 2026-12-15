@@ -35,6 +35,26 @@ test('U8-8 同会话连发被 session-gap 节流：第二条延后发出而非�
   assert.strictEqual(m.totals.dropped, 0);
 });
 
+test('U8-8 等待唤醒定时器不得 unref：排队中的 send 必须能结算（回归）', async () => {
+  const unrefCalls = [];
+  const scheduled = [];
+  // 注入 schedule：真实起定时器，但只记录 unref 而不真的调用，避免本测试进程提前退出
+  const schedule = (fn, ms) => {
+    scheduled.push(ms);
+    const h = setTimeout(fn, ms);
+    h.unref = () => { unrefCalls.push(ms); };
+    return h;
+  };
+  const gate = createSendGate({ schedule, cfg: { sessionGapMs: 50, windowMs: 5000, maxPerWindow: 10 } });
+  const p1 = gate.send('qqdirect:u1', () => {});
+  const p2 = gate.send('qqdirect:u1', () => {}); // 命中 session-gap，须靠唤醒定时器才能发出
+  assert.strictEqual(await p1, 'sent');
+  assert.strictEqual(await p2, 'sent');
+  assert.ok(scheduled.some((ms) => ms >= 40), `应安排过等待唤醒，实际 ${JSON.stringify(scheduled)}`);
+  assert.deepStrictEqual(unrefCalls, [], '等待定时器一旦 unref，闸为唯一待办时事件循环清空、Promise 永不结算');
+  assert.strictEqual(gate.summary().totals.sent, 2);
+});
+
 test('U8-8 不同会话互不阻塞（按会话隔离间隔）', async () => {
   const gate = createSendGate({ cfg: { sessionGapMs: 200, windowMs: 5000, maxPerWindow: 10 } });
   const t0 = Date.now();

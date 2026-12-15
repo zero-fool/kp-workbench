@@ -81,9 +81,12 @@ function createSendGate(opts) {
         return;
       }
       // 安排「所需等待」与「距排队超时剩余」的较小者后醒来重估：长等待中途也要能醒来看超时
+      // 该唤醒定时器不得 unref：队列里每一项都持有调用方 Promise（send 约定必定结算），
+      // 一旦 unref，闸成为进程唯一待办时事件循环会直接清空，唤醒丢失、Promise 永不结算；
+      // 生命周期由队列排空（pump 置 timer=null）与 maxQueueWaitMs 上界自然收敛。
       const waitAbs = item.enqueuedAt + maxQueueWaitMs - t;
       timer = schedule(pump, Math.max(1, Math.ceil(Math.min(c.waitMs, waitAbs))));
-      if (timer && typeof timer.unref === 'function') timer.unref();
+      timer = timer || null;
       return;
     }
     queue.shift();
