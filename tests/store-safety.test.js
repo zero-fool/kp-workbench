@@ -191,6 +191,38 @@ test('_meta.json 空对象（{}）：判为损坏、留证并阻断覆盖', () =
   } finally { rm(dir); }
 });
 
+/* version 必须是数字或字符串：null/对象/数组都会被 JSON 原样保留，
+ * 若只判 undefined 就会被当成“合法旧档”，随后一次保存把原内容覆盖掉。 */
+for (const [label, raw] of [['null', '{"version":null}'], ['对象', '{"version":{}}'], ['数组', '{"version":[]}']]) {
+  test('_meta.json version 非法（' + label + '）：判为损坏、留证并阻断覆盖', () => {
+    const dir = mk();
+    try {
+      const s = new DataStore(dir);
+      bootstrap(s);
+      const d = s.load();
+      d.entities.pcs.push({ id: 'p1', name: '还在' });
+      d.settings.archiveLabel = '原档';
+      s.write(d);
+
+      const metaPath = shard(dir, '_meta.json');
+      fs.writeFileSync(metaPath, raw, 'utf8');
+
+      const s2 = new DataStore(dir);
+      s2.load();
+      const err = s2.readErrors()[0];
+      assert.ok(err, 'version 类型非法必须报错');
+      assert.equal(err.kind, '_meta');
+      assert.match(err.error, /version/);
+      assert.equal(err.blocked, true);
+      assert.equal(readText(err.preserved), raw, '应留证');
+
+      s2.crud('npcs', 'create', { name: '店主' });
+      assert.equal(readText(metaPath), raw, 'version 非法的 _meta 不得被保存覆盖');
+      assert.ok(s2.lastWriteError().kinds.includes('_meta'));
+    } finally { rm(dir); }
+  });
+}
+
 test('_meta.json 缺可选字段（旧版本档案）：补齐默认值而不判损坏，保存后落成完整结构', () => {
   const dir = mk();
   try {
