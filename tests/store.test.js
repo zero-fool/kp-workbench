@@ -252,7 +252,7 @@ test('P0-14 紧凑序列化：分片实体文件与快照均无 2 空格缩进',
     const d = s.load();
     d.entities.npcs.push({ id: 'n1', name: '店主', note: '矮人' });
     d.settings.archiveLabel = '紧凑测试';
-    s.save(d);
+    s.write(d);   // 只写盘不触发快照：save() 的异步快照会与本用例的强制沉淀抢 _snapBusy，导致偶发漏计
 
     const shardContent = fs.readFileSync(path.join(dir, 'kp-main', 'npcs.json'), 'utf8');
     assert.ok(!/^\s{2}/m.test(shardContent), '分片实体文件应为紧凑 JSON，不应含缩进');

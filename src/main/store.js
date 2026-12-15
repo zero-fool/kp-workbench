@@ -14,6 +14,68 @@ const NAME = {
 const KIND_LIST = ['pcs', 'npcs', 'regions', 'logs', 'mobs', 'rules', 'lore', 'encounters'];
 const NAME_FIELD = { pcs: 'name', npcs: 'name', regions: 'name', logs: 'name', mobs: 'name', rules: 'name', lore: 'name', encounters: 'name' };
 const SNAPSHOT_MIN_INTERVAL = 60 * 1000;   // P0-14 版本快照最小间隔（默认 1 分钟；可经 settings.snapshotMinutes 调大，单位分钟）
+const RESTORE_ATTEMPT_LIMIT = 30;          // 自动恢复最多尝试的历史文件份数（按时间倒序；防病态目录拖慢启动）
+
+function stamp() { return new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19); }
+
+/* 数据文档形态校验：备份/快照/回退候选必须是「对象」，数组/标量一律视为无效证据 */
+function isDocObject(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  if (v.entities !== undefined && (v.entities === null || typeof v.entities !== 'object' || Array.isArray(v.entities))) return false;
+  return true;
+}
+
+/* 落盘完整性校验：重新读回临时文件，比对字节长度与内容指纹。
+ * 只要长度或指纹对不上（截断/半写/被并发改写），就判定本次写入不完整，不替换正式文件。 */
+function verifyWritten(tmp, content) {
+  const back = fs.readFileSync(tmp, 'utf8');
+  if (back.length !== content.length || quickHash(back) !== quickHash(content)) {
+    throw new Error('写入完整性校验失败：落盘内容与预期不一致（长度 ' + back.length + '/' + content.length + '）');
+  }
+  return true;
+}
+
+/* 原子写（同步）：tmp → fsync → 校验 → rename。返回 { ok, error }，失败会把临时文件留证为 .failed-<ts>.tmp */
+function atomicWriteSync(target, content) {
+  const tmp = target + '.tmp';
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    let fd = null;
+    try {
+      fd = fs.openSync(tmp, 'w');
+      fs.writeFileSync(fd, content, 'utf8');
+      try { fs.fsyncSync(fd); } catch (_) {}      // 个别文件系统不支持 fsync，忽略即可
+    } finally { if (fd !== null) { try { fs.closeSync(fd); } catch (_) {} } }
+    verifyWritten(tmp, content);
+    fs.renameSync(tmp, target);
+    return { ok: true };
+  } catch (e) {
+    try { if (fs.existsSync(tmp)) fs.renameSync(tmp, target + '.failed-' + Date.now() + '.tmp'); } catch (_) {}
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+}
+
+/* 原子写（异步）：与同步版同一套 tmp → 校验 → rename 语义，供备份/快照等大文件走非阻塞路径 */
+async function atomicWriteAsync(target, content) {
+  const tmp = target + '.tmp';
+  try {
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    const fh = await fs.promises.open(tmp, 'w');
+    try {
+      await fh.writeFile(content, 'utf8');
+      try { await fh.sync(); } catch (_) {}
+    } finally { try { await fh.close(); } catch (_) {} }
+    const back = await fs.promises.readFile(tmp, 'utf8');
+    if (back.length !== content.length || quickHash(back) !== quickHash(content)) {
+      throw new Error('写入完整性校验失败：落盘内容与预期不一致（长度 ' + back.length + '/' + content.length + '）');
+    }
+    await fs.promises.rename(tmp, target);
+    return { ok: true };
+  } catch (e) {
+    try { await fs.promises.unlink(tmp); } catch (_) {}
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+}
 
 function emptyData() {
   return {
@@ -35,6 +97,7 @@ class DataStore {
     this.file = path.join(folder, 'kp-data.json');
     this.auto = null;
     this.backups = path.join(folder, 'backups');
+    this.corrupt = path.join(this.backups, 'corrupt');   // 损坏/被外部改写的分片隔离区（原字节留证，供人工排查与恢复）
     this.snapshots = path.join(folder, 'snapshots');   // 自动「版本快照」目录（随每次内容变更去重沉淀）
     this._lastSnapHash = null;                           // 内容哈希去重：内容没变就不新写快照
     this._lastSnapTs = 0;                                // 节流：两次快照之间至少间隔 SNAPSHOT_MIN_INTERVAL（可配置）
@@ -45,16 +108,26 @@ class DataStore {
     this._entityHashes = {};                             // 各实体类型的上次写入哈希，用于增量写入
     this._lastMetaHash = null;                           // _meta.json 上次写入哈希，内容未变不写盘
     this._snapBusy = false;                              // 快照异步写入进行中标记，避免并发写重名
+    this._snapPending = null;                            // 进行中的快照写入 Promise（供测试/退出前等待收尾）
     this._doc = null;                                    // 内存态文档缓存：供备份轮询/meta 复用，避免周期性整档读盘
+    this._readErrors = [];                               // 读失败记录（结构化，随 meta 暴露给主进程与界面）
+    this._quarantine = {};                               // kind -> 隔离记录：损坏分片已留证后才允许继续写
+    this._diskBasis = {};                                // kind -> {size,mtimeMs}|{absent}：写入前防覆盖校验基线
     fs.mkdirSync(this.folder, { recursive: true });
     fs.mkdirSync(this.backups, { recursive: true });
+    fs.mkdirSync(this.corrupt, { recursive: true });
     fs.mkdirSync(this.snapshots, { recursive: true });
     fs.mkdirSync(this.maps, { recursive: true });
   }
 
   fileFor(name) { return name === 'main' ? path.join(this.folder, 'kp-data.json') : path.join(this.folder, 'kp-' + name + '.json'); }
 
-  switchTo(name) { this.name = name; this.file = this.fileFor(name); this._shardDir = null; this._entityHashes = {}; this._lastMetaHash = null; this._lastSnapHash = null; this._lastSnapTs = 0; }
+  switchTo(name) {
+    this.name = name; this.file = this.fileFor(name);
+    this._shardDir = null; this._entityHashes = {}; this._lastMetaHash = null;
+    this._lastSnapHash = null; this._lastSnapTs = 0;
+    this._readErrors = []; this._quarantine = {}; this._diskBasis = {}; this._recoveredFrom = null;
+  }
 
   /* 归档目录：所有档案 JSON 存于 data/ 文件夹内，主档案固定为 kp-data.json。
    * 注意：主文件 kp-data.json 必须被目录扫描显式跳过，否则会被 kp-*.json
@@ -171,10 +244,15 @@ class DataStore {
     const p = path.join(this.backups, fileName);
     if (!/^kp-backup-.*\.json$/.test(fileName)) return { ok: false, error: '非法备份文件名' };
     if (!fs.existsSync(p)) return { ok: false, error: '备份不存在' };
+    let parsed;
     try {
-      const text = fs.readFileSync(p, 'utf8');
-      JSON.parse(text); // 校验
-      this.write(JSON.parse(text));
+      parsed = JSON.parse(fs.readFileSync(p, 'utf8'));   // 解析即完整性校验：坏文件绝不写进主数据
+    } catch (e) { return { ok: false, error: '备份内容已损坏，未应用：' + ((e && e.message) || String(e)) }; }
+    if (!isDocObject(parsed)) return { ok: false, error: '备份内容结构非法（不是数据文档），未应用' };
+    try {
+      this.write(parsed);
+      const werr = this.lastWriteError();
+      if (werr && !werr.ok) return { ok: false, error: werr.error, kinds: werr.kinds };
       this._lastSnapHash = null; this._lastSnapTs = 0;
       return { ok: true };
     } catch (e) { return { ok: false, error: String(e) }; }
@@ -182,7 +260,7 @@ class DataStore {
 
   /* ===== 自动「版本快照」：在保存时按内容变更去重沉淀最近 N 份，可随时回滚 =====
    * 异步写入（fs.promises）：整档序列化可能很大，避免在保存路径上同步阻塞主进程。
-   * 快照属尽力而为的历史留存，即便应用立刻退出未写完也不影响主数据。 */
+   * 写入走 tmp → 校验 → rename，杜绝半写快照被当成可用回滚点。 */
   async maybeSnapshot(d) {
     if (this._snapBusy) return;                                       // 上一次快照未落地，本轮回退跳过，避免并发写重名
     const now = Date.now();
@@ -194,17 +272,23 @@ class DataStore {
     if (this._lastSnapTs && now - this._lastSnapTs < interval) return;
     const h = this._lastWriteHash;                                    // 复用 write() 已算好的哈希，不再重复序列化
     if (!h || h === this._lastSnapHash) { this._lastSnapTs = now; return; }
-    const ts = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '-' + Math.floor(now / 1000);
-    const name = 'snap-' + ts + '.json';
+    const name = 'snap-' + stamp() + '-' + Math.floor(now / 1000) + '.json';
     this._snapBusy = true;
-    try {
-      await fs.promises.writeFile(path.join(this.snapshots, name), JSON.stringify(d), 'utf8');  // 紧凑序列化
-      this._lastSnapHash = h; this._lastSnapTs = now;
-      pruneSnapshots(this.snapshots, 40);                             // 只保留最近 40 份，防止无限增长
-    } catch (_) {
-    } finally {
-      this._snapBusy = false;
-    }
+    const p = (async () => {
+      try {
+        const r = await atomicWriteAsync(path.join(this.snapshots, name), JSON.stringify(d));  // 紧凑序列化
+        if (!r.ok) { this._lastSnapError = r.error; return; }          // 校验/落盘失败：不推进去重哈希，下轮重试
+        this._lastSnapError = null;
+        this._lastSnapHash = h; this._lastSnapTs = now;
+        pruneSnapshots(this.snapshots, 40);                            // 只保留最近 40 份，防止无限增长
+      } catch (e) {
+        this._lastSnapError = (e && e.message) || String(e);
+      } finally {
+        this._snapBusy = false;
+      }
+    })();
+    this._snapPending = p;
+    return p;
   }
   listSnapshots() {
     const out = [];
@@ -223,54 +307,173 @@ class DataStore {
     const p = path.join(this.snapshots, fileName);
     if (!/^snap-.*\.json$/.test(fileName)) return { ok: false, error: '非法快照文件名' };
     if (!fs.existsSync(p)) return { ok: false, error: '快照不存在' };
+    let parsed;
     try {
-      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (e) { return { ok: false, error: '快照内容已损坏，未应用：' + ((e && e.message) || String(e)) }; }
+    if (!isDocObject(parsed)) return { ok: false, error: '快照内容结构非法（不是数据文档），未应用' };
+    try {
       this.write(parsed);
+      const werr = this.lastWriteError();
+      if (werr && !werr.ok) return { ok: false, error: werr.error, kinds: werr.kinds };
       this._lastSnapHash = null; this._lastSnapTs = 0;
       return { ok: true };
     } catch (e) { return { ok: false, error: String(e) }; }
   }
 
-  /* 损坏自愈的候选数据源：备份优先，其次快照；均为最新可用一份 */
-  tryNearestRestore() {
-    let name = null, src = null;
+  /* 损坏自愈的候选数据源：备份 + 快照按修改时间倒序合并，返回全部候选（供按序尝试） */
+  _restoreCandidates() {
+    const out = [];
     try {
-      const b = this.listBackups();
-      if (b.length) { name = b[0].file; src = 'backup'; }
+      for (const b of this.listBackups()) out.push({ src: 'backup', file: b.file, modified: b.modified || 0, path: path.join(this.backups, b.file) });
     } catch (_) {}
-    if (!name) {
-      try {
-        const s = this.listSnapshots();
-        if (s.length) { name = s[0].file; src = 'snapshot'; }
-      } catch (_) {}
-    }
-    if (!name) return null;
     try {
-      const p = src === 'backup' ? path.join(this.backups, name) : path.join(this.snapshots, name);
-      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-      parsed.__src = src;
-      return parsed;
+      for (const s of this.listSnapshots()) out.push({ src: 'snapshot', file: s.file, modified: s.modified || 0, path: path.join(this.snapshots, s.file) });
+    } catch (_) {}
+    out.sort((a, b) => (b.modified || 0) - (a.modified || 0));
+    return out;
+  }
+
+  /* 读取一份候选：解析失败或结构非法都返回 null（跳过，继续试下一份） */
+  _readCandidate(c) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(c.path, 'utf8'));
+      return isDocObject(parsed) ? parsed : null;
     } catch (_) { return null; }
   }
 
+  /* 单个分片损坏时，从历史（备份/快照，时间倒序）找回该实体类型的最近可用内容。
+   * 返回 { data, src, file } 或 null；最多尝试 RESTORE_ATTEMPT_LIMIT 份，避免病态目录拖慢启动。 */
+  _recoverKindFromHistory(kind) {
+    let n = 0;
+    for (const c of this._restoreCandidates()) {
+      if (++n > RESTORE_ATTEMPT_LIMIT) break;
+      const doc = this._readCandidate(c);
+      if (!doc) continue;
+      const arr = doc.entities && doc.entities[kind];
+      if (Array.isArray(arr) && arr.length) return { data: JSON.parse(JSON.stringify(arr)), src: c.src, file: c.file };
+    }
+    return null;
+  }
+
+  /* 整档自愈：按时间倒序（备份/快照混排）逐份尝试，取第一个可解析且结构合法的一份。
+   * 旧实现只试「最新一份」，最新一份恰好半写/损坏时自愈链直接失效。 */
+  tryNearestRestore() {
+    let n = 0;
+    for (const c of this._restoreCandidates()) {
+      if (++n > RESTORE_ATTEMPT_LIMIT) break;
+      const doc = this._readCandidate(c);
+      if (!doc) continue;
+      doc.__src = c.src;
+      doc.__file = c.file;
+      return doc;
+    }
+    return null;
+  }
+
   uid() { return crypto.randomBytes(8).toString('hex'); }
+
+  /* ===== 读失败留证 / 隔离 / 防覆盖基线 =====
+   * 设计原则：解析失败绝不静默降级。坏分片先整体隔离留证（原字节不动），
+   * 再从历史（备份/快照，时间倒序）找回该类型最近可用内容；同时把结构化错误
+   * 挂在 _readErrors 上，经 meta().readError 暴露给主进程与界面。 */
+  _statBasis(p) {
+    try { const st = fs.statSync(p); return { size: st.size, mtimeMs: st.mtimeMs }; }
+    catch (_) { return { absent: true }; }
+  }
+  _basisEqual(a, b) {
+    if (!a || !b) return false;
+    if (a.absent || b.absent) return !!(a.absent && b.absent);
+    return a.size === b.size && a.mtimeMs === b.mtimeMs;
+  }
+  _recordReadError(rec) {
+    const dup = this._readErrors.some(e => e.kind === rec.kind && e.file === rec.file && e.error === rec.error);
+    if (!dup) this._readErrors.push(rec);
+  }
+  /* 该类型本次读取成功（含人工修复后）→ 撤掉旧告警，避免长期挂着一个已不成立的错误 */
+  _clearReadError(kind) {
+    this._readErrors = this._readErrors.filter(e => e.kind !== kind);
+    delete this._quarantine[kind];
+  }
+  /* 隔离损坏文件：
+   *  - move:true  实体分片 → 整体移出到 backups/corrupt/（原字节一字不改），原路径腾空后可安全重写；
+   *               移不动（占用/跨盘）时退化为复制并置 blocked，宁可拒绝写入也不覆盖原文件。
+   *  - block:true 档案标识文件 _meta.json → 只复制留证、原文件留在原位并禁止覆盖（移走会让档案目录“消失”）。 */
+  _quarantineFile(target, kind, err, opts) {
+    const o = opts || {};
+    const base = path.basename(target).replace(/\.json$/, '');
+    const dest = path.join(this.corrupt, base + '.' + stamp() + '.' + crypto.randomBytes(2).toString('hex') + '.corrupt.json');
+    let preserved = null, isolated = false, blocked = false;
+    try {
+      fs.mkdirSync(this.corrupt, { recursive: true });
+      if (o.move) {
+        try { fs.renameSync(target, dest); isolated = true; preserved = dest; }
+        catch (_) {
+          try { fs.copyFileSync(target, dest); preserved = dest; } catch (_) {}
+          blocked = true;
+        }
+      } else {
+        try { fs.copyFileSync(target, dest); preserved = dest; } catch (_) {}
+        blocked = !!o.block;
+      }
+    } catch (_) { blocked = !!o.block; }
+    const rec = {
+      kind, file: target, error: (err && err.message) || String(err),
+      at: new Date().toISOString(), preserved, isolated, blocked, recovered: null
+    };
+    this._recordReadError(rec);
+    this._quarantine[kind] = rec;
+    return rec;
+  }
+  readErrors() { return this._readErrors.map(e => Object.assign({}, e)); }
+  readErrorSummary() { return this._readErrors.length ? { kinds: this._readErrors.map(e => e.kind), errors: this.readErrors() } : null; }
 
   /* 分片读取：从 kp-<name>/ 目录加载 _meta.json + 各实体文件 */
   _loadSharded() {
     const dir = this._shardDir;
     const base = emptyData();
-    let meta;
-    try { meta = JSON.parse(fs.readFileSync(path.join(dir, '_meta.json'), 'utf8')); } catch (_) { meta = {}; }
+    const metaPath = path.join(dir, '_meta.json');
+    let meta = {};
+    try {
+      meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('_meta.json 结构非法（应为对象）');
+      this._clearReadError('_meta');
+    } catch (e) {
+      meta = {};
+      this._quarantineFile(metaPath, '_meta', e, { block: true });   // 留证 + 禁止覆盖，绝不静默当空文档
+    }
+    this._diskBasis['_meta'] = this._statBasis(metaPath);
     const d = Object.assign(base, meta);
-    if (!d.entities) d.entities = {};
+    if (!d.entities || typeof d.entities !== 'object' || Array.isArray(d.entities)) d.entities = {};
     for (const k of KIND_LIST) {
-      try {
-        d.entities[k] = JSON.parse(fs.readFileSync(path.join(dir, k + '.json'), 'utf8'));
-        this._entityHashes[k] = quickHash(JSON.stringify(d.entities[k]));
-      } catch (_) {
-        d.entities[k] = [];
-        this._entityHashes[k] = null;
+      const f = path.join(dir, k + '.json');
+      let parsed, readErr = null;
+      const has = fs.existsSync(f);
+      if (has) { try { parsed = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { readErr = e; } }
+      if (!has) {
+        /* 文件缺失（迁移未完成/被外部删除）：按空数组降级，不制造读错误 */
+        d.entities[k] = []; this._entityHashes[k] = null;
+      } else if (!readErr && !Array.isArray(parsed)) {
+        readErr = new Error('分片结构非法（应为数组）');
       }
+      if (readErr) {
+        const rec = this._quarantineFile(f, k, readErr, { move: true });
+        const alt = this._recoverKindFromHistory(k);
+        if (alt) {
+          d.entities[k] = alt.data;
+          rec.recovered = 'history';
+          rec.recoveredFrom = { src: alt.src, file: alt.file };
+          if (!this._recoveredFrom) this._recoveredFrom = alt.src;
+        } else {
+          d.entities[k] = [];
+        }
+        this._entityHashes[k] = null;              // 不信任旧哈希：下次保存必须重写该分片
+      } else if (has) {
+        d.entities[k] = parsed;
+        this._entityHashes[k] = quickHash(JSON.stringify(parsed));
+        this._clearReadError(k);
+      }
+      this._diskBasis[k] = this._statBasis(f);     // 隔离成功后原路径已空 → {absent}
     }
     if (!Array.isArray(d.profiles)) d.profiles = [];
     if (!d.settings || typeof d.settings !== 'object') d.settings = {};
@@ -300,11 +503,13 @@ class DataStore {
       const content = JSON.stringify((d.entities && d.entities[k]) || [], null, 2);
       fs.writeFileSync(path.join(shardDir, k + '.json'), content, 'utf8');
       this._entityHashes[k] = quickHash(content);
+      this._diskBasis[k] = this._statBasis(path.join(shardDir, k + '.json'));
     }
     // 写入 _meta.json（不含 entities）
     const meta = Object.assign({}, d);
     delete meta.entities;
     fs.writeFileSync(path.join(shardDir, '_meta.json'), JSON.stringify(meta, null, 2), 'utf8');
+    this._diskBasis['_meta'] = this._statBasis(path.join(shardDir, '_meta.json'));
     // 重命名旧文件
     try { fs.renameSync(this.file, this.file + '.legacy'); } catch (_) {}
     this._shardDir = shardDir;
@@ -314,18 +519,19 @@ class DataStore {
     /* 优先检查分片目录 */
     this._shardDir = path.join(this.folder, 'kp-' + this.name);
     this._entityHashes = {};
+    this._diskBasis = {};
+    this._recoveredFrom = null;
     if (fs.existsSync(path.join(this._shardDir, '_meta.json'))) {
-      this._recoveredFrom = null;
       return this._remember(this._loadSharded());
     }
     this._shardDir = null;
+    this._diskBasis['_legacy'] = this._statBasis(this.file);
 
     if (!fs.existsSync(this.file)) {
       const fresh = emptyData();
       this.write(fresh);
       return this._remember(fresh);
     }
-    this._recoveredFrom = null;
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       const base = emptyData();
@@ -350,13 +556,18 @@ class DataStore {
       try { this._migrateToSharded(d); } catch (_) {}
       return this._remember(d);
     } catch (e) {
-      /* 损坏自愈：先把坏文件移存留证，再尝试回退最近可用备份/快照；都失败才重置为空 */
+      /* 损坏自愈：坏文件留证 → 备份/快照按时间倒序逐份尝试 → 都失败才重置为空（错误同样记录在案） */
       const t = 'kp-data.corrupt-' + Date.now() + '.json';
-      try { fs.copyFileSync(this.file, path.join(this.backups, t)); } catch (_) {}
+      let preserved = null;
+      try { fs.copyFileSync(this.file, path.join(this.backups, t)); preserved = path.join(this.backups, t); } catch (_) {}
+      this._recordReadError({
+        kind: '_legacy', file: this.file, error: (e && e.message) || String(e),
+        at: new Date().toISOString(), preserved, isolated: false, blocked: false, recovered: null
+      });
       const alt = this.tryNearestRestore();
       if (alt) {
         this._recoveredFrom = alt.__src || 'snapshot';
-        delete alt.__src;
+        delete alt.__src; delete alt.__file;
         this.write(alt);
         return this._remember(alt);
       }
@@ -389,6 +600,34 @@ class DataStore {
     return { ok, error: err, kinds: (k || []).concat() };
   }
 
+  /* 保存前防覆盖校验：比对分片「读取时基线」与当前磁盘状态。
+   * 基线不一致说明文件在读取后被外部改动/被其它进程半写，直接覆盖会丢掉本进程看不到的数据，
+   * 因此拒绝写入、把当前磁盘文件复制留证，并让上层把 ok:false + error 透出到界面。 */
+  _guardOverwrite(kind, target) {
+    const q = this._quarantine[kind];
+    if (q && q.blocked) {
+      return { ok: false, error: '分片 ' + path.basename(target) + ' 读取失败且无法安全隔离，已阻止覆盖以保留原文件' + (q.preserved ? '（损坏内容留证：' + q.preserved + '）' : '') };
+    }
+    const now = this._statBasis(target);
+    const basis = this._diskBasis[kind];
+    if (!basis) { this._diskBasis[kind] = now; return { ok: true }; }   // 尚无基线（未 load 过）：以当前磁盘状态为基线放行
+    if (this._basisEqual(now, basis)) return { ok: true };
+    let preserved = null;
+    if (!now.absent) {
+      try {
+        fs.mkdirSync(this.corrupt, { recursive: true });
+        const dest = path.join(this.corrupt, 'conflict-' + path.basename(target, '.json') + '-' + stamp() + '-' + crypto.randomBytes(2).toString('hex') + '.json');
+        fs.copyFileSync(target, dest); preserved = dest;
+      } catch (_) {}
+    }
+    return { ok: false, error: '检测到 ' + path.basename(target) + ' 在读取后被外部改动，已阻止覆盖以避免数据丢失' + (preserved ? '（现场留证：' + preserved + '）' : '') };
+  }
+  _recordWriteFailure(kind, msg) {
+    this._lastWriteError = msg;
+    if (!Array.isArray(this._writeFailedKinds)) this._writeFailedKinds = [];
+    this._writeFailedKinds.push(kind);
+  }
+
   write(d) {
     this._lastWriteError = null;
     this._writeFailedKinds = [];
@@ -418,8 +657,12 @@ class DataStore {
         const h = quickHash(content);
         hashes.push(h);
         if (h !== this._entityHashes[k]) {
-          if (this._writeShardFile(k, path.join(this._shardDir, k + '.json'), content)) {
+          const target = path.join(this._shardDir, k + '.json');
+          const guard = this._guardOverwrite(k, target);
+          if (!guard.ok) { this._recordWriteFailure(k, guard.error); break; }   // 防覆盖校验未过：不写、留证、报错
+          if (this._writeShardFile(k, target, content)) {
             this._entityHashes[k] = h;
+            this._diskBasis[k] = this._statBasis(target);
           } else {
             break; // 该分片写盘失败：现场已留存，停止剩余写入，避免不一致
           }
@@ -431,15 +674,21 @@ class DataStore {
       const metaText = JSON.stringify(meta);
       const mh = quickHash(metaText);
       if (mh !== this._lastMetaHash) {
-        if (this._writeShardFile('_meta', path.join(this._shardDir, '_meta.json'), metaText)) {
+        const mTarget = path.join(this._shardDir, '_meta.json');
+        const mg = this._guardOverwrite('_meta', mTarget);
+        if (!mg.ok) this._recordWriteFailure('_meta', mg.error);
+        else if (this._writeShardFile('_meta', mTarget, metaText)) {
           this._lastMetaHash = mh;
+          this._diskBasis['_meta'] = this._statBasis(mTarget);
         }
       }
       this._lastWriteHash = quickHash(metaText + hashes.join(','));
     } else {
       /* 旧格式单文件写入（未迁移到分片的兼容路径） */
       const text = JSON.stringify(d);
-      this._writeShardFile('_legacy', this.file, text);
+      const g = this._guardOverwrite('_legacy', this.file);
+      if (!g.ok) this._recordWriteFailure('_legacy', g.error);
+      else if (this._writeShardFile('_legacy', this.file, text)) this._diskBasis['_legacy'] = this._statBasis(this.file);
       this._lastWriteHash = quickHash(text);
     }
 
@@ -459,8 +708,9 @@ class DataStore {
 
   backup() {
     const d = this._doc || this.load();
-    const name = 'kp-backup-' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.json';
-    fs.writeFileSync(path.join(this.backups, name), JSON.stringify(d, null, 2), 'utf8');
+    const name = 'kp-backup-' + stamp() + '.json';
+    const r = atomicWriteSync(path.join(this.backups, name), JSON.stringify(d, null, 2));
+    if (!r.ok) return { ok: false, error: '备份写入失败：' + r.error };
     this._lastBackup = Date.now();
     return { ok: true, name };
   }
@@ -469,14 +719,11 @@ class DataStore {
    * 退出前的同步 backup() 保持不变，保证最后一刻一定落盘。永不 reject，失败以 { ok:false } 返回。 */
   async backupAsync() {
     const d = this._doc || this.load();
-    const name = 'kp-backup-' + new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + '.json';
-    try {
-      await fs.promises.writeFile(path.join(this.backups, name), JSON.stringify(d, null, 2), 'utf8');
-      this._lastBackup = Date.now();
-      return { ok: true, name };
-    } catch (e) {
-      return { ok: false, error: (e && e.message) || String(e) };
-    }
+    const name = 'kp-backup-' + stamp() + '.json';
+    const r = await atomicWriteAsync(path.join(this.backups, name), JSON.stringify(d, null, 2));
+    if (!r.ok) return { ok: false, error: (r && r.error) || '备份写入失败' };
+    this._lastBackup = Date.now();
+    return { ok: true, name };
   }
 
   /* 读取用户设置的自动备份间隔（分钟）。未设置时回退 30 分钟。走内存缓存，不再读盘。 */
@@ -527,7 +774,8 @@ class DataStore {
     return {
       kinds: KIND_LIST, names: NAME, nameField: NAME_FIELD, counts: countOf(d),
       archive: this.name, file: this.file, folder: this.folder, archives: this.listArchives(),
-      backups: this.listBackups(), writeError: werr.ok ? null : werr
+      backups: this.listBackups(),
+      writeError: werr.ok ? null : werr, readError: this.readErrorSummary()
     };
   }
 }
