@@ -43,7 +43,9 @@ function isDocObject(v) {
  * 字段存在但类型错误仍视为损坏，避免把真正写坏的数据当空档放行）。 */
 function normalizeMeta(v) {
   if (!isDocObject(v)) throw new Error('_meta.json 结构非法（应为对象）');
-  if (v.version === undefined) throw new Error('_meta.json 缺少 version（疑似空档或半写）');
+  if (typeof v.version !== 'number' && typeof v.version !== 'string') {
+    throw new Error('_meta.json 缺少 version 或类型非法（疑似空档/半写）');
+  }
   if (v.settings === undefined) v.settings = {};
   else if (!v.settings || typeof v.settings !== 'object' || Array.isArray(v.settings)) throw new Error('_meta.json settings 类型非法');
   if (v.profiles === undefined) v.profiles = [];
@@ -748,6 +750,7 @@ class DataStore {
           if (fs.readFileSync(tmp, 'utf8') !== j.content) throw new Error('临时文件回读校验不一致');
           tmps.push(tmp);
         } catch (e) {
+          try { fs.unlinkSync(tmp); } catch (_) {}          // 连失败那一份的临时文件一并清理
           for (const t of tmps) { try { fs.unlinkSync(t); } catch (_) {} }
           this._lastWriteError = j.kind + ' 写入临时文件失败：' + ((e && e.message) || String(e));
           this._writeFailedKinds = [j.kind];
