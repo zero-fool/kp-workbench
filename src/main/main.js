@@ -99,6 +99,10 @@ function bootData() {
       try {
         autoMigrateLegacyData(dataDir);
         doc = store.load();
+        /* WP-02：分片读取失败不再静默降级——损坏分片已被隔离留证并从历史尽量找回，
+         * 这里把结构化错误写进运行记录，同时经 meta().readError 透出给界面。 */
+        const readErr = store.readErrorSummary();
+        if (readErr) runlog.error('分片读取失败（已隔离损坏文件并保留现场）', { kinds: readErr.kinds, errors: readErr.errors });
         doc.fields = ai.ensureFields(doc.fields); // U3-8：升级补齐新增字段（如 regions.parent），旧档案/自定义 schema 自动补上
         if (!doc.settings.activeProfileId && doc.profiles.length) doc.settings.activeProfileId = doc.profiles[0].id;
         /* 卡片模板：首次启动/升级时把内置规则书模板(coc/dnd)注入 settings.templates，用户自建模板保留 */
@@ -487,7 +491,7 @@ function registerIpc() {
   });
   ipcMain.handle('store:backup', () => {
     const r = store.backup();
-    runlog.info('手动备份', { ok: !!r, at: store.lastBackupAt && store.lastBackupAt() || null });
+    runlog.info('手动备份', { ok: !!(r && r.ok), error: (r && r.error) || null, at: store.lastBackupAt && store.lastBackupAt() || null });
     return r;
   });
   ipcMain.handle('store:openFolder', () => {
