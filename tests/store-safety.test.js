@@ -103,7 +103,7 @@ test('隔离后重启：readError 仍在、空档不会在启动保存时被固�
     second.save(doc2);                            // 模拟 main.js 启动后的首写
     assert.equal(second.lastWriteError().ok, false, '启动保存应报错而不是静默落盘');
     assert.equal(readText(p), bad, '损坏分片不得被空数组固化');
-    assert.equal(corruptFiles(dir).filter(f => f.startsWith('pcs.')).length, 2, '两次启动各留一份证据');
+    assert.equal(corruptFiles(dir).filter(f => f.startsWith('pcs.')).length, 1, '同一份坏内容只留一份副本（按内容去重）');
   } finally { rm(dir); }
 });
 
@@ -163,7 +163,7 @@ test('_meta.json 损坏：原文件留在原位并阻止覆盖，实体分片照
   } finally { rm(dir); }
 });
 
-test('_meta.json 结构不完整（仅 version）：判为损坏并阻断覆盖', () => {
+test('_meta.json 空对象（{}）：判为损坏、留证并阻断覆盖', () => {
   const dir = mk();
   try {
     const s = new DataStore(dir);
@@ -174,20 +174,52 @@ test('_meta.json 结构不完整（仅 version）：判为损坏并阻断覆盖'
     s.write(d);
 
     const metaPath = shard(dir, '_meta.json');
-    const thin = JSON.stringify({ version: 3 });
-    fs.writeFileSync(metaPath, thin, 'utf8');
+    const empty = '{}';
+    fs.writeFileSync(metaPath, empty, 'utf8');
 
     const s2 = new DataStore(dir);
     s2.load();
     const err = s2.readErrors()[0];
-    assert.ok(err, '缺关键字段的 _meta 必须报错');
+    assert.ok(err, '空对象 _meta 必须报错');
     assert.equal(err.kind, '_meta');
-    assert.match(err.error, /缺少必需字段/);
+    assert.match(err.error, /缺少 version/);
     assert.equal(err.blocked, true);
 
     s2.crud('npcs', 'create', { name: '店主' });
-    assert.equal(readText(metaPath), thin, '结构不完整的 _meta 不得被覆盖');
+    assert.equal(readText(metaPath), empty, '空对象 _meta 不得被覆盖');
     assert.ok(s2.lastWriteError().kinds.includes('_meta'));
+  } finally { rm(dir); }
+});
+
+test('_meta.json 缺可选字段（旧版本档案）：补齐默认值而不判损坏，保存后落成完整结构', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '老档调查员' });
+    s.write(d);
+
+    /* 模拟旧版本 _meta：只有 version / fields / settings，缺 profiles/relations/audit */
+    const metaPath = shard(dir, '_meta.json');
+    fs.writeFileSync(metaPath, JSON.stringify({ version: 3, fields: null, settings: { archiveLabel: '老档' } }), 'utf8');
+
+    const s2 = new DataStore(dir);
+    const doc = s2.load();
+    assert.equal(s2.readErrors().length, 0, '缺可选字段属兼容场景，不应报损坏');
+    assert.deepEqual(doc.profiles, []);
+    assert.deepEqual(doc.audit, []);
+    assert.deepEqual(doc.relations, { nodes: [], edges: [] });
+    assert.equal(doc.settings.archiveLabel, '老档');
+
+    // 保存后 _meta 补齐为完整结构，下次启动不再需要补
+    s2.crud('npcs', 'create', { name: '店主' });
+    assert.equal(s2.lastWriteError().ok, true);
+    const full = readJson(metaPath);
+    for (const k of ['version', 'settings', 'profiles', 'relations', 'audit']) assert.ok(k in full, '缺字段 ' + k + ' 应被补齐');
+    const s3 = new DataStore(dir);
+    s3.load();
+    assert.equal(s3.readErrors().length, 0);
   } finally { rm(dir); }
 });
 
@@ -269,6 +301,32 @@ test('两阶段保存：任一分片校验失败时，其它分片与 _meta 均�
     assert.equal(readText(pcsPath), pcsBefore, '预检未全部通过时不得先写 pcs');
     assert.equal(readJson(metaPath).settings.archiveLabel, metaBefore, '_meta 不得提交');
     assert.equal(readJson(shard(dir, 'npcs.json'))[0].name, '外部', '冲突分片不得覆盖');
+  } finally { rm(dir); }
+});
+
+test('两阶段保存：_meta.json 被外部改写时不写任何正式文件', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    d.settings.archiveLabel = 'A';
+    s.write(d);
+
+    const pcsPath = shard(dir, 'pcs.json');
+    const metaPath = shard(dir, '_meta.json');
+    const pcsBefore = readText(pcsPath);
+    const external = JSON.stringify({ version: 3, settings: { archiveLabel: '外部' }, profiles: [], audit: [], relations: { nodes: [], edges: [] } });
+    fs.writeFileSync(metaPath, external, 'utf8');            // 外部改写 _meta
+
+    d.entities.pcs.push({ id: 'p2', name: '本轮新增' });
+    d.settings.archiveLabel = 'B';
+    s.write(d);
+
+    assert.deepEqual(s.lastWriteError().kinds, ['_meta'], '_meta 冲突应被报出');
+    assert.equal(readText(pcsPath), pcsBefore, '_meta 冲突时实体分片也不得先落盘');
+    assert.equal(readText(metaPath), external, '_meta 外部内容不得被覆盖');
   } finally { rm(dir); }
 });
 
@@ -503,6 +561,37 @@ test('显式恢复：老备份缺 profiles/relations/audit 时补齐默认值，
     assert.deepEqual(doc.relations, { nodes: [], edges: [] });
     assert.deepEqual(doc.profiles, []);
     assert.deepEqual(doc.audit, []);
+  } finally { rm(dir); }
+});
+
+test('显式恢复：含地图的文档恢复后 _meta 使用 $IMG_FILE: 且图片落盘（不内联 base64）', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    const base64 = 'data:image/png;base64,' + 'QUJD'.repeat(200);
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    d.maps = [{ id: 'm1', name: '地牢', img: base64 }];
+    s.save(d);                                  // save 走 write()：外置落盘、内存保留 base64
+    assert.equal(d.maps[0].img, base64, '内存态底图应保持原始 base64');
+    const b = s.backup();                       // 备份为完整文档（含 base64）
+
+    d.maps = [];                                // 先清空地图并落盘，确保恢复确实带回了地图
+    s.write(d);
+    assert.deepEqual(readJson(shard(dir, '_meta.json')).maps || [], []);
+
+    const r = s.restore(b.name);
+    assert.equal(r.ok, true);
+    const metaText = readText(shard(dir, '_meta.json'));
+    assert.ok(metaText.includes('$IMG_FILE:'), '_meta 应使用 $IMG_FILE 标记');
+    assert.ok(!metaText.includes('data:image'), '_meta 不得内联 base64（真实地图可达数 MB）');
+    assert.equal(listFiles(path.join(dir, 'maps')).filter(f => f.endsWith('.img')).length, 1, '底图应落盘到 maps/');
+    assert.deepEqual(listFiles(shard(dir, '')).filter(f => f.endsWith('.restore-tmp')), [], '恢复后不应残留临时文件');
+
+    const s2 = new DataStore(dir);
+    const d2 = s2.load();
+    assert.equal(d2.maps[0].img, base64, '重新加载应回填底图');
   } finally { rm(dir); }
 });
 
