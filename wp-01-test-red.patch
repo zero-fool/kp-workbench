@@ -1,0 +1,80 @@
+From e5e9b54fc20363719ea6f0afad697791f0515b2f Mon Sep 17 00:00:00 2001
+From: kp-main-dev <dev@kp-workbench.local>
+Date: Tue, 15 Dec 2026 15:49:22 +0800
+Subject: [PATCH] =?UTF-8?q?fix(send-gate):=20=E7=AD=89=E5=BE=85=E5=94=A4?=
+ =?UTF-8?q?=E9=86=92=E5=AE=9A=E6=97=B6=E5=99=A8=E4=B8=8D=E5=86=8D=20unref?=
+ =?UTF-8?q?=EF=BC=8C=E4=BF=AE=E5=A4=8D=E6=8E=92=E9=98=9F=20send=20?=
+ =?UTF-8?q?=E6=B0=B8=E4=B8=8D=E7=BB=93=E7=AE=97?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+pump() 在排队等待（session-gap / global-window）时用 unref 定时器安排唤醒。
+unref 让该定时器不维持事件循环：当发送闸是进程唯一待办时事件循环直接清空，
+queue 中每条 send() 携带的调用方 Promise 永不结算（node --test 下表现为
+11 条 cancelledByParent，npm test 退出码 1 并短路 406 条回归）。
+
+修复：排队项本身即真实等待者，唤醒定时器必须保持引用；其生命周期由
+pump 排空（timer=null）与 maxQueueWaitMs 上界收敛。节流/窗口/队列/退避
+等运行时防护语义不变，仅去除事件循环生命周期上的错误假设。
+
+测试：新增回归用例，注入 schedule 断言等待定时器从未被 unref 且两条
+排队 send 均结算；tests/send-gate.test.js 13/13 通过，npm test 578/578
+通过、406 条回归全绿。
+---
+ src/main/send-gate.js   |  5 ++++-
+ tests/send-gate.test.js | 20 ++++++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/src/main/send-gate.js b/src/main/send-gate.js
+index 4a673b6..eb1e069 100644
+--- a/src/main/send-gate.js
++++ b/src/main/send-gate.js
+@@ -81,9 +81,12 @@ function createSendGate(opts) {
+         return;
+       }
+       // 安排「所需等待」与「距排队超时剩余」的较小者后醒来重估：长等待中途也要能醒来看超时
++      // 该唤醒定时器不得 unref：队列里每一项都持有调用方 Promise（send 约定必定结算），
++      // 一旦 unref，闸成为进程唯一待办时事件循环会直接清空，唤醒丢失、Promise 永不结算；
++      // 生命周期由队列排空（pump 置 timer=null）与 maxQueueWaitMs 上界自然收敛。
+       const waitAbs = item.enqueuedAt + maxQueueWaitMs - t;
+       timer = schedule(pump, Math.max(1, Math.ceil(Math.min(c.waitMs, waitAbs))));
+-      if (timer && typeof timer.unref === 'function') timer.unref();
++      timer = timer || null;
+       return;
+     }
+     queue.shift();
+diff --git a/tests/send-gate.test.js b/tests/send-gate.test.js
+index f9a8286..014574c 100644
+--- a/tests/send-gate.test.js
++++ b/tests/send-gate.test.js
+@@ -35,6 +35,26 @@ test('U8-8 同会话连发被 session-gap 节流：第二条延后发出而非
+   assert.strictEqual(m.totals.dropped, 0);
+ });
+ 
++test('U8-8 等待唤醒定时器不得 unref：排队中的 send 必须能结算（回归）', async () => {
++  const unrefCalls = [];
++  const scheduled = [];
++  // 注入 schedule：真实起定时器，但只记录 unref 而不真的调用，避免本测试进程提前退出
++  const schedule = (fn, ms) => {
++    scheduled.push(ms);
++    const h = setTimeout(fn, ms);
++    h.unref = () => { unrefCalls.push(ms); };
++    return h;
++  };
++  const gate = createSendGate({ schedule, cfg: { sessionGapMs: 50, windowMs: 5000, maxPerWindow: 10 } });
++  const p1 = gate.send('qqdirect:u1', () => {});
++  const p2 = gate.send('qqdirect:u1', () => {}); // 命中 session-gap，须靠唤醒定时器才能发出
++  assert.strictEqual(await p1, 'sent');
++  assert.strictEqual(await p2, 'sent');
++  assert.ok(scheduled.some((ms) => ms >= 40), `应安排过等待唤醒，实际 ${JSON.stringify(scheduled)}`);
++  assert.deepStrictEqual(unrefCalls, [], '等待定时器一旦 unref，闸为唯一待办时事件循环清空、Promise 永不结算');
++  assert.strictEqual(gate.summary().totals.sent, 2);
++});
++
+ test('U8-8 不同会话互不阻塞（按会话隔离间隔）', async () => {
+   const gate = createSendGate({ cfg: { sessionGapMs: 200, windowMs: 5000, maxPerWindow: 10 } });
+   const t0 = Date.now();
+-- 
+2.47.3
+
