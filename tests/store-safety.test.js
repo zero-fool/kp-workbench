@@ -1,10 +1,11 @@
 'use strict';
 /* tests/store-safety.test.js —— WP-02 DataStore 数据安全回归
- * 覆盖四类真实故障：
- *   1) 损坏分片：不再静默降级为空文档——隔离留证 + 结构化报错 + 从历史尽量找回；
- *   2) 防覆盖校验：分片在读取后被外部改写/半写时拒绝覆盖，保住别的进程写进来的数据；
- *   3) 中断写入：残留 .tmp 不参与读取；备份/快照改为 tmp → 校验 → rename，落地后无残留；
- *   4) 多份回退恢复：备份/快照混排按时间倒序逐份尝试，坏档跳过而不是“最新一份坏了就放弃”。
+ * 覆盖四类真实故障 + 复审核查项：
+ *   1) 损坏分片：隔离留证（原地保留 + corrupt 副本）+ 结构化报错 + 从历史找回；重启后错误不丢、空档不被固化；
+ *   2) 防覆盖校验：分片被外部改写/半写时拒绝覆盖；两阶段保存，任一分片失败不提交 _meta；
+ *   3) 中断写入：残留 .tmp 不参与读取；分片/备份/快照统一 tmp → 校验 → rename，落地后无残留；
+ *   4) 多份回退恢复：备份/快照混排按时间倒序逐份尝试；合法空数组不被“非空”判据跳过；
+ *      显式恢复强制写入并回读校验（不假成功），预检失败整体不落盘。
  * 运行：node --test tests/store-safety.test.js */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -19,12 +20,15 @@ function rm(dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } cat
 /* 触发迁移：第一次 load 生成单文件，第二次 load 才迁移到分片目录 */
 function bootstrap(s) { s.load(); return s.load(); }
 function shard(dir, name) { return path.join(dir, 'kp-main', name); }
+function readText(p) { return fs.readFileSync(p, 'utf8'); }
+function readJson(p) { return JSON.parse(readText(p)); }
 function writeJson(p, v) { fs.writeFileSync(p, JSON.stringify(v), 'utf8'); return v; }
 function listFiles(dir) { try { return fs.readdirSync(dir); } catch (_) { return []; } }
+function corruptFiles(dir) { return listFiles(path.join(dir, 'backups', 'corrupt')); }
 
-/* ---------------- 1. 损坏分片：隔离 + 报错，不再静默覆盖 ---------------- */
+/* ---------------- 1. 损坏分片：留证 + 报错，不静默覆盖 ---------------- */
 
-test('损坏分片：隔离留证 + 结构化报错，meta 暴露 readError', () => {
+test('损坏分片：原地保留 + corrupt 副本留证 + 结构化报错，meta 暴露 readError', () => {
   const dir = mk();
   try {
     const s = new DataStore(dir);
@@ -44,10 +48,11 @@ test('损坏分片：隔离留证 + 结构化报错，meta 暴露 readError', ()
     const errs = s2.readErrors();
     assert.equal(errs.length, 1, '应记录一条读失败');
     assert.equal(errs[0].kind, 'pcs');
+    assert.equal(errs[0].blocked, true, '应阻断该类型覆盖');
     assert.equal(errs[0].recovered, null);
     assert.ok(errs[0].preserved, '应留证损坏分片');
-    assert.equal(fs.readFileSync(errs[0].preserved, 'utf8'), bad, '留证字节须与原文件完全一致');
-    assert.ok(!fs.existsSync(p), '损坏分片应被隔离移出原路径');
+    assert.equal(readText(errs[0].preserved), bad, '留证字节须与原文件完全一致');
+    assert.equal(readText(p), bad, '原文件必须留在原位（不移走，避免下次启动当成“缺失”）');
     assert.ok(fs.existsSync(shard(dir, '_meta.json')), '档案标识文件必须保留，档案不能“消失”');
 
     const meta = s2.meta();
@@ -55,10 +60,50 @@ test('损坏分片：隔离留证 + 结构化报错，meta 暴露 readError', ()
     assert.deepEqual(meta.readError.kinds, ['pcs']);
     assert.ok(meta.readError.errors[0].preserved);
 
-    // 保存新数据：落盘正常，且此前的坏内容已有留证（非“无留证覆盖”）
+    // 损坏类型：保存被阻断并报错，原文件不被空数组覆盖
     s2.crud('pcs', 'create', { name: '新调查员' });
-    const after = JSON.parse(fs.readFileSync(p, 'utf8'));
-    assert.equal(after[0].name, '新调查员');
+    const werr = s2.lastWriteError();
+    assert.equal(werr.ok, false, '损坏类型应阻断写入');
+    assert.deepEqual(werr.kinds, ['pcs']);
+    assert.equal(readText(p), bad, '禁止把空/新数据固化到损坏分片路径');
+
+    // 其他类型仍可落盘（阻断只针对损坏类型，但错误会持续报出）
+    s2.crud('npcs', 'create', { name: '店主' });
+    const werr2 = s2.lastWriteError();
+    assert.equal(werr2.ok, false, '损坏类型应持续报错');
+    assert.ok(werr2.kinds.includes('pcs'));
+    assert.equal(readJson(shard(dir, 'npcs.json'))[0].name, '店主', '其他类型不受阻断影响');
+  } finally { rm(dir); }
+});
+
+test('隔离后重启：readError 仍在、空档不会在启动保存时被固化（P1-1）', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始调查员' });
+    s.write(d);
+
+    const p = shard(dir, 'pcs.json');
+    const bad = '{ 半写';
+    fs.writeFileSync(p, bad, 'utf8');
+
+    const first = new DataStore(dir);
+    assert.equal(first.load().entities.pcs.length, 0);
+    assert.equal(first.readErrors().length, 1, '首次启动应报错');
+
+    // 第二次启动（旧实现：文件已被移走 → 视为正常缺失 → readErrors=0 → 空档被固化）
+    const second = new DataStore(dir);
+    const doc2 = second.load();
+    assert.equal(second.readErrors().length, 1, '重启后读错误必须仍在');
+    assert.equal(second.readErrors()[0].kind, 'pcs');
+    assert.equal(doc2.entities.pcs.length, 0);
+
+    second.save(doc2);                            // 模拟 main.js 启动后的首写
+    assert.equal(second.lastWriteError().ok, false, '启动保存应报错而不是静默落盘');
+    assert.equal(readText(p), bad, '损坏分片不得被空数组固化');
+    assert.equal(corruptFiles(dir).filter(f => f.startsWith('pcs.')).length, 2, '两次启动各留一份证据');
   } finally { rm(dir); }
 });
 
@@ -80,6 +125,7 @@ test('损坏分片：从最近可用的历史找回该实体类型，同时仍�
     const err = s2.readErrors()[0];
     assert.equal(err.recovered, 'history');
     assert.deepEqual(err.recoveredFrom, { src: 'snapshot', file: 'snap-2026-01-01-00-00-00-100.json' });
+    assert.equal(err.blocked, true, '找回后仍阻断覆盖，等待用户确认/显式恢复');
     assert.equal(s2._recoveredFrom, 'snapshot', '应标记自愈来源，供界面提示');
   } finally { rm(dir); }
 });
@@ -104,16 +150,44 @@ test('_meta.json 损坏：原文件留在原位并阻止覆盖，实体分片照
     const err = s2.readErrors()[0];
     assert.equal(err.kind, '_meta');
     assert.equal(err.blocked, true, '应标记为阻止覆盖');
-    assert.equal(fs.readFileSync(err.preserved, 'utf8'), bad, '应留证');
-    assert.equal(fs.readFileSync(metaPath, 'utf8'), bad, '原文件必须留在原位；移走会让档案目录“消失”');
+    assert.equal(readText(err.preserved), bad, '应留证');
+    assert.equal(readText(metaPath), bad, '原文件必须留在原位');
 
     s2.crud('pcs', 'create', { name: '新增' });
     const werr = s2.lastWriteError();
     assert.equal(werr.ok, false, '保存应报出 _meta 写入失败');
     assert.ok(werr.kinds.includes('_meta'));
-    assert.equal(fs.readFileSync(metaPath, 'utf8'), bad, '_meta 原文件不得被覆盖');
-    const pcs = JSON.parse(fs.readFileSync(shard(dir, 'pcs.json'), 'utf8'));
+    assert.equal(readText(metaPath), bad, '_meta 原文件不得被覆盖');
+    const pcs = readJson(shard(dir, 'pcs.json'));
     assert.equal(pcs.length, 2, '实体分片仍应正常落盘');
+  } finally { rm(dir); }
+});
+
+test('_meta.json 结构不完整（仅 version）：判为损坏并阻断覆盖', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '还在' });
+    d.settings.archiveLabel = '原档';
+    s.write(d);
+
+    const metaPath = shard(dir, '_meta.json');
+    const thin = JSON.stringify({ version: 3 });
+    fs.writeFileSync(metaPath, thin, 'utf8');
+
+    const s2 = new DataStore(dir);
+    s2.load();
+    const err = s2.readErrors()[0];
+    assert.ok(err, '缺关键字段的 _meta 必须报错');
+    assert.equal(err.kind, '_meta');
+    assert.match(err.error, /缺少必需字段/);
+    assert.equal(err.blocked, true);
+
+    s2.crud('npcs', 'create', { name: '店主' });
+    assert.equal(readText(metaPath), thin, '结构不完整的 _meta 不得被覆盖');
+    assert.ok(s2.lastWriteError().kinds.includes('_meta'));
   } finally { rm(dir); }
 });
 
@@ -131,7 +205,7 @@ test('分片缺失：按空数组降级且不产生读错误（与“损坏”�
   } finally { rm(dir); }
 });
 
-/* ---------------- 2. 保存前防覆盖校验 ---------------- */
+/* ---------------- 2. 保存前防覆盖校验（两阶段） ---------------- */
 
 test('防覆盖校验：分片在读取后被外部改写时拒绝覆盖并留证', () => {
   const dir = mk();
@@ -153,11 +227,11 @@ test('防覆盖校验：分片在读取后被外部改写时拒绝覆盖并留�
     assert.equal(werr.ok, false, '应返回写盘失败而不是覆盖');
     assert.deepEqual(werr.kinds, ['npcs']);
     assert.match(werr.error, /外部改动/);
-    assert.equal(fs.readFileSync(npcs, 'utf8'), external, '外部内容不得被覆盖');
+    assert.equal(readText(npcs), external, '外部内容不得被覆盖');
 
-    const conflict = listFiles(path.join(dir, 'backups', 'corrupt')).filter(f => f.startsWith('conflict-npcs-'));
+    const conflict = corruptFiles(dir).filter(f => f.startsWith('conflict-npcs-'));
     assert.equal(conflict.length, 1, '应留存冲突现场');
-    assert.equal(fs.readFileSync(path.join(dir, 'backups', 'corrupt', conflict[0]), 'utf8'), external);
+    assert.equal(readText(path.join(dir, 'backups', 'corrupt', conflict[0])), external);
 
     // 重新加载后基线重建：外部内容被当作权威数据读入，后续写入恢复正常
     const s3 = new DataStore(dir);
@@ -165,7 +239,36 @@ test('防覆盖校验：分片在读取后被外部改写时拒绝覆盖并留�
     assert.equal(d3.entities.npcs[0].name, '别的进程写的内容');
     s3.crud('npcs', 'create', { name: '重新加载后新增' });
     assert.equal(s3.lastWriteError().ok, true);
-    assert.equal(JSON.parse(fs.readFileSync(npcs, 'utf8')).length, 2);
+    assert.equal(readJson(npcs).length, 2);
+  } finally { rm(dir); }
+});
+
+test('两阶段保存：任一分片校验失败时，其它分片与 _meta 均不提交', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    d.settings.archiveLabel = 'A';
+    s.write(d);
+
+    const pcsPath = shard(dir, 'pcs.json');
+    const metaPath = shard(dir, '_meta.json');
+    const pcsBefore = readText(pcsPath);
+    const metaBefore = readJson(metaPath).settings.archiveLabel;
+
+    // 外部改写 npcs.json（排在 pcs 之后），同时本轮又改动 pcs/npcs 与 settings
+    fs.writeFileSync(shard(dir, 'npcs.json'), JSON.stringify([{ id: 'ext', name: '外部' }]), 'utf8');
+    d.entities.pcs.push({ id: 'p2', name: '本轮新增' });
+    d.entities.npcs.push({ id: 'n2', name: '本轮新增 NPC' });
+    d.settings.archiveLabel = 'B';
+    s.write(d);
+
+    assert.deepEqual(s.lastWriteError().kinds, ['npcs']);
+    assert.equal(readText(pcsPath), pcsBefore, '预检未全部通过时不得先写 pcs');
+    assert.equal(readJson(metaPath).settings.archiveLabel, metaBefore, '_meta 不得提交');
+    assert.equal(readJson(shard(dir, 'npcs.json'))[0].name, '外部', '冲突分片不得覆盖');
   } finally { rm(dir); }
 });
 
@@ -181,7 +284,7 @@ test('中断写入：残留 .tmp 不参与读取，原子写落地后无临时�
     s.write(d);
 
     const logs = shard(dir, 'logs.json');
-    const good = fs.readFileSync(logs, 'utf8');
+    const good = readText(logs);
     fs.writeFileSync(logs + '.tmp', '{ 半写', 'utf8');   // 上次写入中途断电留下的临时文件
 
     const s2 = new DataStore(dir);
@@ -189,13 +292,17 @@ test('中断写入：残留 .tmp 不参与读取，原子写落地后无临时�
     assert.equal(doc.entities.logs.length, 1, '应读正式文件，忽略残留 tmp');
     assert.equal(doc.entities.logs[0].name, '第一条日志');
     assert.equal(s2.readErrors().length, 0, '残留 tmp 不应被当成损坏分片');
-    assert.equal(fs.readFileSync(logs, 'utf8'), good);
+    assert.equal(readText(logs), good);
 
-    // 备份原子写：落地即可解析，且不残留 .tmp
-    const b = s2.backup();
-    assert.equal(b.ok, true);
+    // 备份原子写：落地即可解析，且不残留 .tmp；同秒多次备份不互相覆盖
+    const b1 = s2.backup();
+    const b2 = s2.backup();
+    assert.equal(b1.ok, true);
+    assert.equal(b2.ok, true);
+    assert.notEqual(b1.name, b2.name, '备份文件名应带毫秒+随机后缀');
+    assert.equal(s2.listBackups().length, 2);
     assert.deepEqual(listFiles(path.join(dir, 'backups')).filter(f => f.endsWith('.tmp')), []);
-    assert.doesNotThrow(() => JSON.parse(fs.readFileSync(path.join(dir, 'backups', b.name), 'utf8')));
+    assert.doesNotThrow(() => readJson(path.join(dir, 'backups', b1.name)));
 
     // 异步备份同样原子
     const r2 = await s2.backupAsync();
@@ -218,7 +325,7 @@ test('快照原子写：校验通过才落地，落地后无 .tmp/.failed 残留
     const snaps = s.listSnapshots();
     assert.equal(snaps.length, 1);
     assert.deepEqual(listFiles(path.join(dir, 'snapshots')).filter(f => /\.(tmp|failed)/.test(f)), []);
-    const parsed = JSON.parse(fs.readFileSync(path.join(dir, 'snapshots', snaps[0].file), 'utf8'));
+    const parsed = readJson(path.join(dir, 'snapshots', snaps[0].file));
     assert.equal(parsed.entities.mobs[0].name, '深潜者');
   } finally { rm(dir); }
 });
@@ -272,9 +379,134 @@ test('多份回退恢复：只有快照可用时也能回退（跨来源混排�
   } finally { rm(dir); }
 });
 
-/* ---------------- 5. 显式恢复的完整性校验 ---------------- */
+test('分片回退：最近历史里该类型是合法空数组时，不得回退到更老的“有数据”备份', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const older = path.join(dir, 'backups', 'kp-backup-2020-01-01-00-00-00.json');
+    const newer = path.join(dir, 'backups', 'kp-backup-2025-01-01-00-00-00.json');
+    writeJson(older, { version: 3, entities: { pcs: [{ id: 'zombie', name: '已删除条目' }] }, settings: {} });
+    writeJson(newer, { version: 3, entities: { pcs: [] }, settings: {} });
+    fs.utimesSync(older, new Date('2020-01-01'), new Date('2020-01-01'));
+    fs.utimesSync(newer, new Date('2025-01-01'), new Date('2025-01-01'));
+    fs.writeFileSync(shard(dir, 'pcs.json'), '{ 坏', 'utf8');
 
-test('显式恢复：损坏或结构非法的备份/快照一律拒绝应用', () => {
+    const s2 = new DataStore(dir);
+    const doc = s2.load();
+    assert.deepEqual(doc.entities.pcs, [], '应采信最近一份的“空数组”，不得复活已删除条目');
+    const err = s2.readErrors()[0];
+    assert.equal(err.recovered, 'history');
+    assert.equal(err.recoveredFrom.file, 'kp-backup-2025-01-01-00-00-00.json');
+  } finally { rm(dir); }
+});
+
+/* ---------------- 5. 显式恢复：强制写入 + 回读校验 ---------------- */
+
+test('显式恢复：备份与内存哈希一致但磁盘被外部改写时，强制写入并回读校验（P1-2）', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    s.write(d);
+    const b = s.backup();                        // 备份内容 == 当前内存（_entityHashes 也一致）
+
+    const pcsPath = shard(dir, 'pcs.json');
+    const external = JSON.stringify([{ id: 'ext', name: '外部内容' }]);
+    fs.writeFileSync(pcsPath, external, 'utf8');  // 磁盘被外部改写，但内存哈希仍等于备份
+
+    const r = s.restore(b.name);
+    assert.equal(r.ok, true);
+    assert.equal(readJson(pcsPath)[0].name, '原始', '备份内容必须真的落盘');
+    assert.equal(s.lastWriteError().ok, true);
+    assert.ok(corruptFiles(dir).some(f => f.startsWith('restore-pcs-')), '外部内容应留证');
+    assert.equal(readJson(shard(dir, '_meta.json')).version, 3, '_meta 也应被恢复写入');
+  } finally { rm(dir); }
+});
+
+test('显式恢复：写前预检失败时整体不落盘并返回 ok:false', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    d.entities.npcs.push({ id: 'n1', name: '店主' });
+    s.write(d);
+    const b = s.backup();
+
+    const pcsPath = shard(dir, 'pcs.json');
+    const pcsBefore = readText(pcsPath);
+    const npcsPath = shard(dir, 'npcs.json');
+    fs.unlinkSync(npcsPath);
+    fs.mkdirSync(npcsPath);                      // 目标被目录占用：写不进去
+
+    const r = s.restore(b.name);
+    assert.equal(r.ok, false, '预检失败必须返回失败，不得假成功');
+    assert.match(r.error, /目录占用/);
+    assert.equal(readText(pcsPath), pcsBefore, '预检失败时不得先写其他分片');
+    assert.equal(s.lastWriteError().ok, false);
+  } finally { rm(dir); }
+});
+
+test('显式恢复解除阻断：从备份恢复损坏分片后，readError 清空且后续保存恢复正常', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const d = s.load();
+    d.entities.pcs.push({ id: 'p1', name: '原始' });
+    s.write(d);
+    const b = s.backup();
+
+    const pcsPath = shard(dir, 'pcs.json');
+    fs.writeFileSync(pcsPath, '{ 坏', 'utf8');
+
+    const s2 = new DataStore(dir);
+    const doc = s2.load();
+    assert.equal(s2.readErrors()[0].kind, 'pcs');
+    assert.equal(doc.entities.pcs[0].name, '原始', '损坏分片先从备份找回（但仍阻断覆盖）');
+    assert.equal(s2.readErrors()[0].recovered, 'history');
+    assert.equal(s2.readErrors()[0].blocked, true);
+
+    const r = s2.restore(b.name);
+    assert.equal(r.ok, true);
+    assert.equal(readJson(pcsPath)[0].name, '原始', '备份内容应覆盖损坏分片');
+    assert.equal(s2.readErrors().length, 0, '恢复成功后该类型告警应清除');
+
+    // 后续保存不再被阻断
+    const cr = s2.crud('pcs', 'create', { name: '恢复后新增' });
+    assert.equal(cr.ok, true);
+    assert.equal(s2.lastWriteError().ok, true);
+    assert.equal(readJson(pcsPath).length, 2);
+  } finally { rm(dir); }
+});
+
+test('显式恢复：老备份缺 profiles/relations/audit 时补齐默认值，恢复后不再被判损坏', () => {
+  const dir = mk();
+  try {
+    const s = new DataStore(dir);
+    bootstrap(s);
+    const legacy = path.join(dir, 'backups', 'kp-backup-2020-06-01-00-00-00.json');
+    writeJson(legacy, { version: 3, entities: { pcs: [{ id: 'old', name: '老备份调查员' }] }, settings: {} });
+
+    const r = s.restore('kp-backup-2020-06-01-00-00-00.json');
+    assert.equal(r.ok, true);
+    assert.equal(readJson(shard(dir, 'pcs.json'))[0].name, '老备份调查员');
+
+    const s2 = new DataStore(dir);
+    const doc = s2.load();
+    assert.equal(s2.readErrors().length, 0, '规范化后的 _meta 应满足必需结构，不得被判损坏');
+    assert.equal(doc.entities.pcs[0].name, '老备份调查员');
+    assert.deepEqual(doc.relations, { nodes: [], edges: [] });
+    assert.deepEqual(doc.profiles, []);
+    assert.deepEqual(doc.audit, []);
+  } finally { rm(dir); }
+});
+
+test('恢复接口：损坏/结构非法/路径穿越一律拒绝', () => {
   const dir = mk();
   try {
     const s = new DataStore(dir);
@@ -290,6 +522,11 @@ test('显式恢复：损坏或结构非法的备份/快照一律拒绝应用', (
 
     fs.writeFileSync(path.join(dir, 'snapshots', 'snap-2020-01-01-00-00-00-1.json'), 'null', 'utf8');
     assert.equal(s.restoreSnapshot('snap-2020-01-01-00-00-00-1.json').ok, false);
+
+    assert.equal(s.restore('../kp-main/pcs.json').ok, false, '路径穿越必须拒绝');
+    assert.equal(s.restore('kp-backup-../x.json').ok, false);
+    assert.equal(s.restoreSnapshot('..\\snap-x.json').ok, false);
+    assert.equal(s.restoreSnapshot('sub/snap-x.json').ok, false);
 
     const good = s.backup();
     assert.equal(good.ok, true);
