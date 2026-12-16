@@ -694,9 +694,9 @@
     paintShortcuts();
     toast(on ? '已开启单键快速跳转' : '已关闭单键快速跳转');
   }
-  /* 浮层（弹窗/命令面板/全局搜索/新手引导）打开时不响应单键跳转，避免误切背后视图 */
+  /* 浮层（弹窗/确认框/命令面板/全局搜索/新手引导）打开时不响应单键跳转，避免误切背后视图 */
   function anyOverlayOpen() {
-    return ['modalMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
+    return ['modalMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
   }
   function paintShortcuts() {
     const box = q('shortcutList'); if (!box) return;
@@ -6599,8 +6599,8 @@
       if (_assocObserver) _assocObserver.observe(document.body, { childList: true, subtree: true });
     } catch (_) { /* 语义增强失败不影响功能 */ }
   }
-  /* 弹窗焦点圈闭 */
-  const DIALOG_MASK_IDS = ['modalMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask'];
+  /* 弹窗焦点圈闭（数组顺序 = 由下到上：确认框最后，作为最上层参与圈闭） */
+  const DIALOG_MASK_IDS = ['modalMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask', 'confirmMask'];
   const FOCUSABLE_SEL = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let _dlgRestore = null;
   function dialogMasksVisible() {
@@ -6667,11 +6667,24 @@
     if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(inp.value); } });
   }
   /* Electron 同样屏蔽 window.confirm（阻塞式对话框不可用），删除/迁移等破坏性操作改走内置确认弹窗。
-   * appConfirm(title, text) → Promise<boolean>：点「确定」true，取消/关闭 false。 */
+   * appConfirm(title, text) → Promise<boolean>：点「确定」true，取消/关闭 false。
+   * 确认框使用独立的 #confirmMask/#confirmBox：旧实现借用 #modalMask/#modalBox，会在确认弹出瞬间
+   * 覆盖掉底层弹窗的内容，而关闭时又只把遮罩 hidden（不走 closeModal），底层的 _modalCancel 便
+   * 「已挂未触发」——用户取消过的“先入列再确认”对象（如新放置的地图标记）仍会留在数据里落盘。
+   * 拆开后：确认层与普通弹窗各关各的，谁打开谁负责，互不牵连。 */
   let _appConfirmResolve = null;
+  function closeConfirm(v) {
+    const mask = q('confirmMask');
+    if (mask) mask.hidden = true;
+    const r = _appConfirmResolve; _appConfirmResolve = null;
+    if (typeof r === 'function') r(!!v);
+  }
   function appConfirm(title, text) {
     return new Promise((resolve) => {
-      const mask = q('modalMask'); const box = q('modalBox'); if (!mask || !box) { resolve(false); return; }
+      const mask = q('confirmMask'); const box = q('confirmBox');
+      if (!mask || !box) { resolve(false); return; }
+      /* 上一次确认若还挂着（理论上不会），先按取消结算，避免 Promise 悬挂 */
+      if (typeof _appConfirmResolve === 'function') { const prev = _appConfirmResolve; _appConfirmResolve = null; prev(false); }
       _appConfirmResolve = resolve;
       box.innerHTML = `<h3>${esc(title || '确认')}</h3>
         <div class="note" style="margin-bottom:8px;white-space:pre-wrap">${esc(text || '')}</div>
@@ -6679,11 +6692,10 @@
         <button class="danger" id="appConfirmYes">确定</button></div>`;
       mask.hidden = false;
       const yes = q('appConfirmYes'), no = q('appConfirmNo');
-      /* 只隐藏遮罩、不调 closeModal()：避免在确认瞬间提前触发底层弹窗的 _modalCancel 回滚；
-       * 调用方（多为删除流程）随后自会 closeModal 清状态，与原生 confirm 语义一致。 */
-      const done = (v) => { const r = _appConfirmResolve; _appConfirmResolve = null; q('modalMask').hidden = true; if (typeof r === 'function') r(v); };
+      const done = (v) => closeConfirm(v);
       if (yes) yes.addEventListener('click', () => done(true));
       if (no) no.addEventListener('click', () => done(false));
+      setTimeout(() => { const b = q('appConfirmNo'); if (b) b.focus(); }, 30);
     });
   }
   function setTheme(t) { applyTheme(t); toast('主题已切换', 'ok'); updateDashIfShown(); refreshAppearanceControls(); }
@@ -12268,20 +12280,13 @@
     document.addEventListener('keydown', (e) => {
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
       if (e.key === 'Escape') {
-        /* P0-1：严格按「最上层」顺序关闭；modalMask 同时承载普通弹窗与 appConfirm，
-         * 若当前是确认态必须先结算 Promise（否则调用方永久挂起），且不能走 closeModal()
-         * ——那会触发底层弹窗的 _modalCancel 回滚。三层浮层各关各的，互不连带。 */
+        /* P0-1/P1-1：严格按「最上层」顺序关闭。确认框已是独立遮罩，先结算它（Promise 必须兑现，
+         * 否则调用方永久挂起），且不再触碰普通弹窗的遮罩与 _modalCancel。 */
+        if (!q('confirmMask').hidden) { closeConfirm(false); return; }
         if (!q('noteMask').hidden) { closeQuickNote(); return; }
         if (!q('gSearchMask').hidden) { closeGlobalSearch(); return; }
         if (!q('paletteMask').hidden) { closePalette(); return; }
-        if (!q('modalMask').hidden) {
-          if (typeof _appConfirmResolve === 'function') {
-            const r = _appConfirmResolve; _appConfirmResolve = null;
-            q('modalMask').hidden = true;   /* 与 appConfirm 的 done(false) 同口径 */
-            r(false);
-          } else closeModal();
-          return;
-        }
+        if (!q('modalMask').hidden) { closeModal(); return; }
       }
       for (const a of SHORTCUT_ACTIONS) {
         if (inField && !a.allowInField) continue;

@@ -346,6 +346,8 @@ input.search{min-width:220px}
   display:grid;place-items:center;z-index:var(--z-modal)}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
   width:min(620px,94vw);max-height:90vh;overflow:auto;padding:20px}
+/* 确认框独占一层：永远压在普通弹窗之上（--z-confirm > --z-modal），遮罩与内容盒均与普通弹窗分离 */
+.confirm-mask{z-index:var(--z-confirm)}
 .modal.small{width:min(420px,92vw)}
 .modal h3{font-family:var(--serif);margin:0 0 14px;color:var(--accent2);font-size:18px}
 .modal .row{display:flex;flex-direction:column;gap:4px;margin-bottom:11px}

@@ -246,6 +246,12 @@
   </div>
 </div>
 
+<!-- 确认框（独立遮罩与内容盒：appConfirm 不再借用通用弹窗的 #modalMask/#modalBox，
+     确认层与打开它的普通弹窗互不覆盖、互不触发对方的取消回滚） -->
+<div class="modal-mask confirm-mask" id="confirmMask" hidden>
+  <div class="modal" id="confirmBox"></div>
+</div>
+
 <!-- 全局「AI 处理中」提示：任意界面调用 AI 时显示，提示勿重复点击 -->
 <div class="ai-busy" id="aiBusy" role="status" hidden>
   <span class="ai-busy-spin"></span>
