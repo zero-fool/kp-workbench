@@ -12221,12 +12221,43 @@
     /* 全局快捷键：默认绑定见 SHORTCUT_ACTIONS，用户可在「设置 → 外观 → 快捷键」自定义。
      * 处理顺序：Esc 关浮层 → 有修饰键的组合（按动作 allowInField 决定输入框内是否生效）→
      * 输入框内直接返回 → 单键快速跳转（可选）→ Esc 失焦。 */
+    /* P0-1：记录「浮层外」最后一次聚焦元素，Esc 关闭浮层后把焦点还回去。
+     * 浮层内部的焦点变化不覆盖记录，避免把焦点还到已被移除的弹窗控件上。 */
+    let _lastOutsideFocus = null;
+    document.addEventListener('focusin', (e) => {
+      const t = e.target;
+      if (!t || t === document.body) return;
+      if (t.closest && t.closest('.modal-mask,.palette-mask')) return;
+      _lastOutsideFocus = t;
+    });
+    const focusBack = () => {
+      const t = _lastOutsideFocus;
+      if (t && t.isConnected && typeof t.focus === 'function') { try { t.focus(); } catch (_) { /* 触发元素已失效 */ } }
+    };
+    /* Esc 关闭浮层后回焦：捕获阶段先记下「按下时确实有浮层」，主处理器（冒泡阶段）关完再统一回焦。
+     * 这样不必改动各浮层关闭分支的既有顺序，也不会把「输入框内 Esc 失焦」的行为一并改掉。 */
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!anyOverlayOpen()) return;
+      setTimeout(() => { if (!anyOverlayOpen()) focusBack(); }, 0);
+    }, true);
     document.addEventListener('keydown', (e) => {
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
       if (e.key === 'Escape') {
+        /* P0-1：严格按「最上层」顺序关闭；modalMask 同时承载普通弹窗与 appConfirm，
+         * 若当前是确认态必须先结算 Promise（否则调用方永久挂起），且不能走 closeModal()
+         * ——那会触发底层弹窗的 _modalCancel 回滚。三层浮层各关各的，互不连带。 */
         if (!q('noteMask').hidden) { closeQuickNote(); return; }
         if (!q('gSearchMask').hidden) { closeGlobalSearch(); return; }
         if (!q('paletteMask').hidden) { closePalette(); return; }
+        if (!q('modalMask').hidden) {
+          if (typeof _appConfirmResolve === 'function') {
+            const r = _appConfirmResolve; _appConfirmResolve = null;
+            q('modalMask').hidden = true;   /* 与 appConfirm 的 done(false) 同口径 */
+            r(false);
+          } else closeModal();
+          return;
+        }
       }
       for (const a of SHORTCUT_ACTIONS) {
         if (inField && !a.allowInField) continue;
@@ -12237,7 +12268,6 @@
         const hit = SINGLE_KEY_VIEWS.find(v => v[0] === e.key);
         if (hit && hit[1] !== S.view) { e.preventDefault(); switchView(hit[1]); return; }
       }
-      if (e.key === 'Escape') { if (!q('gSearchMask').hidden) closeGlobalSearch(); else closePalette(); }
     });
     const palIn = q('palIn'), palList = q('palList'), palMask = q('paletteMask');
     const _palInput = rafThrottle(() => { _palIdx = 0; S._palQuery = palIn.value; _paintPal(); });
