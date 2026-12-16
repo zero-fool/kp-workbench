@@ -553,6 +553,7 @@
     view: 'dash', editing: null, scriptPreview: null, aiBusy: false,
     globalQuery: '', gType: 'all', aiGenType: 'npc', meta: null, dedup: null, importRaw: null,
     rawText: '', rawSuggested: '', rawScript: null, rawShow: 'text', pendFiles: [],
+    searchBy: {},   /* 视图内搜索词按 kind 分别记忆：切视图不清空、也不串到别的类型 */
     dv: { kind: null, sort: 'none', src: 'all' }
   };
 
@@ -2115,7 +2116,7 @@
   function renderDataView(kind) {
     const schema = S.fields[kind] || [];
     const arr = S.data.entities[kind] || [];
-    const kw = (S.search || '').toLowerCase();
+    const kw = ((S.searchBy && S.searchBy[kind]) || '').toLowerCase();
     const dv = (S.dv && S.dv.kind === kind) ? S.dv : null;
     const srcF = dv ? dv.src : 'all';
     const tagF = (S.tagF && S.tagF.kind === kind) ? S.tagF.tag : '';
@@ -2153,7 +2154,7 @@
     html += `<div class="toolbar">
       <button class="ghost" onclick="WB.navBack()" title="返回 (Alt+←)">←</button>
       <button class="ghost" onclick="WB.navForward()" title="前进 (Alt+→)">→</button>
-      <input class="search" placeholder="搜索…" value="${esc(S.search || '')}" oninput="WB.search(this.value)">
+      <input class="search" placeholder="搜索…" value="${esc((S.searchBy && S.searchBy[kind]) || '')}" oninput="WB.search(this.value)">
       <select onchange="WB.setViewSort(this.value)" title="排序方式">${sortOpts}</select>
       <select onchange="WB.setViewSrc(this.value)" title="按来源筛选">${srcOpts}</select>
       ${tagF ? `<button class="ghost tag-filter" onclick="WB.tagFilter(null)" title="清除标签筛选">＃${esc(tagF)} ✕</button>` : ''}
@@ -6432,7 +6433,8 @@
 
   /* ========== 全局动作 ========== */
   function search(v) {
-    S.search = v;
+    if (!S.searchBy) S.searchBy = {};
+    S.searchBy[S.view] = v;
     /* 输入卡顿修复：150ms 尾沿防抖（同 globalSearch）。旧实现逐键 switchView 全视图重绘，
      * 大档案下每按一键都整页重建 + 焦点回填，输入明显发卡；防抖后合一次重绘。
      * 重绘仍照做（过滤结果要跟上），但仅当焦点还停在搜索框里才回填焦点——
@@ -6464,7 +6466,7 @@
   function setGType(t) { S.gType = t; renderGlobalSearch(); }
   function goToEntity(kind, id) {
     const it = (S.data.entities[kind] || []).find(x => x.id === id || (id && x.name === id));
-    if (it) { switchView(kind); q('glSearch').value = it.name || ''; S.search = it.name; renderDataView(kind); }
+    if (it) { switchView(kind); q('glSearch').value = it.name || ''; if (!S.searchBy) S.searchBy = {}; S.searchBy[kind] = it.name; renderDataView(kind); }
     else switchView(kind);
   }
   function renderGlobalSearch() {
