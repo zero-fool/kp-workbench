@@ -696,7 +696,7 @@
   }
   /* 浮层（弹窗/确认框/命令面板/全局搜索/新手引导）打开时不响应单键跳转，避免误切背后视图 */
   function anyOverlayOpen() {
-    return ['modalMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
+    return ['modalMask', 'promptMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
   }
   function paintShortcuts() {
     const box = q('shortcutList'); if (!box) return;
@@ -6599,8 +6599,8 @@
       if (_assocObserver) _assocObserver.observe(document.body, { childList: true, subtree: true });
     } catch (_) { /* 语义增强失败不影响功能 */ }
   }
-  /* 弹窗焦点圈闭（数组顺序 = 由下到上：确认框最后，作为最上层参与圈闭） */
-  const DIALOG_MASK_IDS = ['modalMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask', 'confirmMask'];
+  /* 弹窗焦点圈闭（数组顺序 = 由下到上：输入弹窗在普通弹窗之上、确认框最后，作为最上层参与圈闭） */
+  const DIALOG_MASK_IDS = ['modalMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask', 'promptMask', 'confirmMask'];
   const FOCUSABLE_SEL = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let _dlgRestore = null;
   function dialogMasksVisible() {
@@ -6647,12 +6647,22 @@
     t.click();
   });
   /* Electron 桌面端没有 window.prompt（v1.5 起项目已确认），凡“输入后继续”统一走内置弹窗。
-   * appPrompt(opts, onOk)：onOk(value)；取消或按遮罩外关闭传 null，确定传输入框原文（未填为 ''）。 */
+   * appPrompt(opts, onOk)：onOk(value)；取消或按遮罩外关闭传 null，确定传输入框原文（未填为 ''）。
+   * P2-4：输入弹窗使用独立的 #promptMask/#promptBox（与 appConfirm 同构）。旧实现借用通用弹窗，
+   * 取消时走 closeModal() 会连带触发底层弹窗的 _modalCancel（如新放置的地图标记被回滚），
+   * 现在只关自己这一层，底层弹窗与其取消回滚完全不受影响。 */
   let _appPromptCb = null;
+  function closePrompt() {
+    const mask = q('promptMask');
+    if (mask) mask.hidden = true;
+    const cb = _appPromptCb; _appPromptCb = null;
+    if (cb) cb(null);
+  }
   function appPrompt(opts, onOk) {
-    const mask = q('modalMask'); const box = q('modalBox'); if (!mask || !box) return;
+    const mask = q('promptMask'); const box = q('promptBox'); if (!mask || !box) return;
+    /* 上一次输入弹窗若还挂着，按取消结算，避免回调悬挂 */
+    if (typeof _appPromptCb === 'function') { const prev = _appPromptCb; _appPromptCb = null; prev(null); }
     const o = opts || {};
-    _appPromptCb = (typeof onOk === 'function') ? onOk : null;
     box.innerHTML = `<h3>${esc(o.title || '请输入')}</h3>
       ${o.label ? `<div class="note" style="margin-bottom:8px;white-space:pre-wrap">${esc(o.label)}</div>` : ''}
       <div class="row full"><input id="appPromptVal" type="${o.inputType || 'text'}" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" style="font-size:15px"></div>
@@ -6661,7 +6671,8 @@
     mask.hidden = false;
     const inp = q('appPromptVal'), okBtn = q('appPromptOk'), cBtn = q('appPromptCancel');
     if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 40);
-    const done = (v) => { const cb = _appPromptCb; _appPromptCb = null; closeModal(); if (cb) cb(v); };
+    /* 只关输入层，不调用 closeModal：底层普通弹窗保持原样，_modalCancel 不因本次取消被触发 */
+    const done = (v) => { const cb = _appPromptCb; _appPromptCb = null; mask.hidden = true; if (cb) cb(v); };
     if (okBtn) okBtn.addEventListener('click', () => done(inp ? inp.value : ''));
     if (cBtn) cBtn.addEventListener('click', () => done(null));
     if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(inp.value); } });
@@ -12280,9 +12291,10 @@
     document.addEventListener('keydown', (e) => {
       const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
       if (e.key === 'Escape') {
-        /* P0-1/P1-1：严格按「最上层」顺序关闭。确认框已是独立遮罩，先结算它（Promise 必须兑现，
-         * 否则调用方永久挂起），且不再触碰普通弹窗的遮罩与 _modalCancel。 */
+        /* P0-1/P1-1/P2-4：严格按「最上层」顺序关闭。确认框与输入框已是独立遮罩，先按层结算
+         * （Promise 必须兑现，否则调用方永久挂起），且不再触碰普通弹窗的遮罩与 _modalCancel。 */
         if (!q('confirmMask').hidden) { closeConfirm(false); return; }
+        if (!q('promptMask').hidden) { closePrompt(); return; }
         if (!q('noteMask').hidden) { closeQuickNote(); return; }
         if (!q('gSearchMask').hidden) { closeGlobalSearch(); return; }
         if (!q('paletteMask').hidden) { closePalette(); return; }

@@ -252,6 +252,12 @@
   <div class="modal" id="confirmBox"></div>
 </div>
 
+<!-- 输入弹窗（P2-4：appPrompt 独立遮罩，与普通弹窗/确认框同构。
+     旧实现借用 #modalMask/#modalBox，取消时走 closeModal 会触发底层弹窗的 _modalCancel 回滚） -->
+<div class="modal-mask prompt-mask" id="promptMask" hidden>
+  <div class="modal" id="promptBox"></div>
+</div>
+
 <!-- 全局「AI 处理中」提示：任意界面调用 AI 时显示，提示勿重复点击 -->
 <div class="ai-busy" id="aiBusy" role="status" hidden>
   <span class="ai-busy-spin"></span>
