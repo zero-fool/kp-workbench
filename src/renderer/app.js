@@ -872,7 +872,7 @@
     const phaseText = PHASE[p.phase];
     const create = () => {
       const d = document.createElement('div');
-      d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(460px,88vw);background:var(--panel-bg,#fff);border:1px solid var(--line,#dfe3ea);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:9999;font-size:13px;color:var(--ink,#222)';
+      d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(460px,88vw);background:var(--panel-bg,#fff);border:1px solid var(--line,#dfe3ea);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:var(--z-alert,9999);font-size:13px;color:var(--ink,#222)';
       d.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><span id="importProgText"></span><span id="importProgPct"></span></div><div style="height:6px;background:var(--line,#dfe3ea);border-radius:3px;overflow:hidden"><div id="importProgBar" style="height:100%;width:0;background:#4f7cff;transition:width .25s"></div></div><div style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;opacity:.85"><span id="importProgTime"></span><button id="importProgCancel" title="中止本次解析（已完成的段落会保留为部分结果）" style="cursor:pointer">取消</button></div>';
       return d;
     };

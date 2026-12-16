@@ -71,6 +71,29 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 
+/* 层级令牌：全应用层叠顺序的唯一出处，样式里一律引用变量、不再写字面量。
+   2 吸顶搜索 → 5 吸顶标签/拖拽占位 → 20 顶栏 → 40 全屏视图（地图画板）
+   → 50 普通弹窗 → 60 确认框 → 90 toast → 200 AI 忙碌条 → 300 命令面板/全局搜索
+   → 400 下拉菜单 → 500 右键菜单 → 550 拖放导入遮罩 → 600 拖拽克隆残影
+   → 9999 置顶横幅（导入进度 / 运行期致命错误，仅此两处兜底）。 */
+:root{
+  --z-local:1;      /* 组件内部局部层叠（如头图上文案压住渐变） */
+  --z-sticky:2;     /* 侧栏吸顶搜索框 */
+  --z-lift:5;       /* 吸顶标签栏 / 拖拽占位卡 */
+  --z-topbar:20;    /* 顶栏及其下拉菜单的锚点 */
+  --z-view:40;      /* 全屏视图层：地图画板 */
+  --z-modal:50;     /* 通用弹窗 / 新手引导 / 随手便签 */
+  --z-confirm:60;   /* 确认框：必须压在普通弹窗之上且互不共用遮罩 */
+  --z-toast:90;
+  --z-busy:200;     /* 全局「AI 处理中」提示条 */
+  --z-command:300;  /* Ctrl+K 命令面板 / Ctrl+Shift+F 全局搜索 */
+  --z-menu:400;     /* 顶栏「⋯」下拉 */
+  --z-ctxmenu:500;  /* 卡片右键菜单 */
+  --z-drop:550;     /* 文件拖放导入遮罩 */
+  --z-drag:600;     /* 看板拖拽克隆残影 */
+  --z-alert:9999;   /* 置顶横幅：导入进度 / 运行期致命错误 */
+}
+
 /* P1-11：主题切换过渡——仅切换瞬间挂 class，让颜色/边框平滑渐变；类移除后零常驻 transition 开销。
    只约束颜色类属性，不碰 transform/opacity，避免干扰抽屉/弹窗等位移动画。 */
 html.theme-switching,
@@ -138,7 +161,7 @@ button.danger{background:color-mix(in srgb,var(--danger) 18%,transparent);color:
 .sidebar{width:190px;flex:0 0 auto;padding:12px 10px;border-right:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));
   display:flex;flex-direction:column;gap:3px;background:linear-gradient(180deg,var(--bg2),var(--bg));
   min-height:0;overflow-y:auto;overflow-x:hidden}
-.sidebar .gsearch{position:sticky;top:0;z-index:2;background:inherit;padding-bottom:8px}
+.sidebar .gsearch{position:sticky;top:0;z-index:var(--z-sticky);background:inherit;padding-bottom:8px}
 .sidebar .sep{height:1px;background:var(--line);margin:8px 4px}
 .gsearch{position:relative;margin-bottom:8px}
 .gsearch .gf{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ink-faint);font-size:14px;pointer-events:none}
@@ -292,8 +315,8 @@ input.search{min-width:220px}
 .tile.auto-ghost{opacity:.28;border-style:dashed;border-color:color-mix(in srgb,var(--accent) 75%,var(--line));
   box-shadow:none!important;transform:none!important;cursor:grabbing}
 /* 浮动克隆跟随指针 */
-/* 拖拽幽灵置顶于全部弹层（层级体系 2~600，见 palette 300 / ctx-menu 500） */
-.tile.auto-clone{position:fixed;z-index:600;pointer-events:none;will-change:transform;transform:scale(1.03);
+/* 拖拽幽灵置顶于全部弹层（层级体系见文件头部 --z-* 令牌） */
+.tile.auto-clone{position:fixed;z-index:var(--z-drag);pointer-events:none;will-change:transform;transform:scale(1.03);
   border:1px solid var(--accent);box-shadow:0 22px 44px -12px rgba(0,0,0,.66);cursor:grabbing}
 .tiles[data-drag]{cursor:grabbing}
 .tile .tname{font-weight:700;font-size:15px;color:var(--accent2);font-family:var(--serif)}
@@ -320,7 +343,7 @@ input.search{min-width:220px}
 
 /* 弹窗 */
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(2px);
-  display:grid;place-items:center;z-index:50}
+  display:grid;place-items:center;z-index:var(--z-modal)}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
   width:min(620px,94vw);max-height:90vh;overflow:auto;padding:20px}
 .modal.small{width:min(420px,92vw)}
@@ -421,7 +444,7 @@ input.search{min-width:220px}
 .danger-zone{display:flex;gap:8px;flex-wrap:wrap}
 
 /* toast：bottom 避开 32px 状态条，不压底部信息 */
-.toasts{position:fixed;right:16px;bottom:44px;display:flex;flex-direction:column;gap:8px;z-index:90}
+.toasts{position:fixed;right:16px;bottom:44px;display:flex;flex-direction:column;gap:8px;z-index:var(--z-toast)}
 .toast{padding:10px 14px;border-radius:10px;font-size:13px;background:var(--panel2);
   border:1px solid var(--line);box-shadow:var(--shadow);animation:slidein .2s ease}
 .toast.ok{border-left:3px solid var(--ok)}
@@ -429,8 +452,8 @@ input.search{min-width:220px}
 @keyframes slidein{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 
 /* ================= 全局「AI 处理中」提示 ================= */
-/* 任意界面发起 AI 请求时亮起；z-index 高于普通弹窗(50)与 toast(90)，保证在模态里也能看见 */
-.ai-busy{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:200;
+/* 任意界面发起 AI 请求时亮起；层级高于普通弹窗与 toast，保证在模态里也能看见 */
+.ai-busy{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:var(--z-busy);
   display:flex;align-items:center;gap:10px;max-width:min(92vw,660px);
   padding:10px 16px;border-radius:999px;background:var(--panel);
   border:1px solid var(--accent);box-shadow:var(--shadow);font-size:13px;color:var(--ink)}
@@ -754,7 +777,7 @@ textarea,input,select{max-width:100%}
 .sidebar.collapsed .sep{width:80%;margin:8px auto}
 
 /* Ctrl+K 命令面板 */
-.palette-mask{position:fixed;inset:0;z-index:300;display:flex;align-items:flex-start;justify-content:center;
+.palette-mask{position:fixed;inset:0;z-index:var(--z-command);display:flex;align-items:flex-start;justify-content:center;
   padding-top:14vh;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(3px)}
 .palette{width:min(560px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;
   box-shadow:var(--shadow);overflow:hidden}
@@ -791,7 +814,7 @@ button.ghost.small-secondary{opacity:.85}
 .profile-card .pdesc{overflow:auto;max-height:84px}
 
 /* 文件拖拽导入遮罩 */
-.drop-overlay{position:fixed;inset:0;z-index:550;background:color-mix(in srgb,var(--accent) 12%,var(--bg));display:flex;align-items:center;justify-content:center;pointer-events:none}
+.drop-overlay{position:fixed;inset:0;z-index:var(--z-drop);background:color-mix(in srgb,var(--accent) 12%,var(--bg));display:flex;align-items:center;justify-content:center;pointer-events:none}
 .drop-overlay[hidden]{display:none}
 .drop-box{border:2px dashed var(--accent);border-radius:16px;padding:34px 58px;font-size:20px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--card) 88%,transparent);box-shadow:var(--shadow)}
 
@@ -903,7 +926,7 @@ button.ghost.small-secondary{opacity:.85}
 .setcard .toolbar{margin-bottom:8px}
 .setcard .toolbar .grow{flex:1}
 .setcard .hint{display:block;margin-top:2px}
-.settabs{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(4px);padding:6px 2px;margin:-6px -2px 8px;align-items:center}
+.settabs{position:sticky;top:0;z-index:var(--z-lift);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(4px);padding:6px 2px;margin:-6px -2px 8px;align-items:center}
 .settabs .stab{transition:background .12s,color .12s}
 .settabs .stab:hover{color:var(--ink);border-color:var(--accent)}
 .toggle-row .hint{color:var(--ink-faint);font-size:12px}
@@ -922,7 +945,7 @@ button.ghost.small-secondary{opacity:.85}
 .map-ops .ghost{font-size:12px;padding:2px 10px}
 /* 画板 */
 /* mapboard 有意固定深色画布（不随 5 套主题变化）：Canvas 底图/迷雾/格线均按深色调校，脱离主题体系为设计决策 */
-.mapboard{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:#14161a;color:#ece0c4}
+.mapboard{position:fixed;inset:0;z-index:var(--z-view);display:flex;flex-direction:column;background:#14161a;color:#ece0c4}
 .mapbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
 .map-name{font-size:14px}
 .mapbar .ghost.on{background:var(--accent);color:#fff}
@@ -1028,7 +1051,7 @@ button.ghost.small-secondary{opacity:.85}
 .more-anchor{position:relative}
 .more-trigger{cursor:pointer}
 .more-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:180px;background:var(--panel);
-  border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:5px;z-index:400;
+  border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:5px;z-index:var(--z-menu);
   display:flex;flex-direction:column;gap:2px}
 .more-menu[hidden]{display:none}
 .more-menu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 11px;border:0;
@@ -1039,7 +1062,7 @@ button.ghost.small-secondary{opacity:.85}
 .more-menu .mm-sep{height:1px;margin:4px 6px;background:var(--line)}
 
 /* ================= B1 卡片右键菜单 ================= */
-.ctx-menu{position:fixed;z-index:500;min-width:168px;background:var(--panel);
+.ctx-menu{position:fixed;z-index:var(--z-ctxmenu);min-width:168px;background:var(--panel);
   border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:5px;
   display:flex;flex-direction:column;gap:2px}
 .ctx-menu[hidden]{display:none}
@@ -1054,7 +1077,7 @@ button.ghost.small-secondary{opacity:.85}
 .card.dragsortable{border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent)}
 .card.drag-placing .cname{opacity:.55}
 /* 拖动中的卡片：压掉 hover 抬升，避免拖拽时卡片来回抖动 */
-.card.drag-placing{transform:none!important;box-shadow:var(--shadow);z-index:5;border-style:solid;
+.card.drag-placing{transform:none!important;box-shadow:var(--shadow);z-index:var(--z-lift);border-style:solid;
   border-color:color-mix(in srgb,var(--accent) 80%,transparent)}
 /* 手柄改为随名字流式排布的左侧方块：原先绝对定位在卡片右上角，与收藏星标(.fav-btn)位置重叠，
  * 导致星标点不到、手柄也常被压住。改为 flex 子项后天然不重叠，且与提示文案「左侧手柄」一致。 */
@@ -1758,7 +1781,7 @@ button:hover>.ic{transform:translateY(-1px)}
     color-mix(in srgb,var(--bg) 46%,transparent) 42%,transparent 78%),
     linear-gradient(0deg,color-mix(in srgb,var(--bg) 62%,transparent),transparent 60%)}
 .dash-hero .dh-cap{position:absolute;left:clamp(16px,2.4vw,30px);bottom:clamp(14px,2vw,22px);
-  z-index:1;max-width:min(62%,560px)}
+  z-index:var(--z-local);max-width:min(62%,560px)}
 .dash-hero .dh-kicker{display:inline-block;font-family:var(--mono);font-size:9.5px;font-weight:700;
   letter-spacing:.26em;text-transform:uppercase;color:var(--accent);
   border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:99px;
@@ -1993,8 +2016,8 @@ summary.dsec{min-height:24px}
 #winBar .brand-text .sub{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 「⋯」触发器与既有 .more-menu 体系复用，只收敛按钮尺寸 */
 /* 顶栏自带 backdrop-filter 会形成层叠上下文，默认 z-index:auto 时其下拉菜单会被后绘制的
-   内容区盖住（只露出顶栏那一条）；提到 20（低于弹窗 50 / 命令面板 300 / 看板 50） */
-#winBar{position:relative;z-index:20}
+   内容区盖住（只露出顶栏那一条）；层级取顶栏令牌，低于视图层/弹窗/命令面板（见 --z-* 令牌表） */
+#winBar{position:relative;z-index:var(--z-topbar)}
 #winBar .top-more{display:inline-flex;align-items:center}
 #winBar .top-more>#btnTopMore{padding:0 11px;font-size:16px;line-height:1;letter-spacing:1px}
 #winBar .top-more .more-menu button .ic{width:15px;height:15px}
