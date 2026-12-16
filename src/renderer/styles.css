@@ -1419,9 +1419,11 @@ button.ghost.small-secondary{opacity:.85}
 .cab-more{padding:10px 6px;text-align:center;font-size:11.5px;color:var(--ink-faint)}
 .cab-detail{min-height:0;overflow-y:auto;padding:18px 22px 26px;border:1px solid var(--line2);
   background:var(--card);border-radius:var(--radius-sm);box-shadow:var(--shadow)}
-.cab-dhead{display:flex;align-items:flex-start;gap:14px;position:relative;
+/* 详情头部：窄列时允许换行（实测 1000 宽下 .dh-t 只剩 53.5px，标题 3 行逐字折行），
+   给标题列一个 200px 的下限，空间不够时让右侧操作组整体落到下一行，而不是把标题压成竖排。 */
+.cab-dhead{display:flex;align-items:flex-start;gap:14px;position:relative;flex-wrap:wrap;
   padding-bottom:12px;margin-bottom:14px;border-bottom:2px solid var(--line2)}
-.cab-dhead .dh-t{flex:1;min-width:0}
+.cab-dhead .dh-t{flex:1 1 200px;min-width:0}
 .cab-dhead h2{margin:0 0 4px;font-family:var(--serif);font-size:22px;letter-spacing:.04em;color:var(--ink)}
 .cab-dhead .dh-sub{font-family:var(--mono);font-size:11px;color:var(--ink-faint)}
 .cab-dhead .dh-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
