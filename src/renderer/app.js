@@ -8305,7 +8305,7 @@
   }
 
   /* ========== 地图 · 画板引擎 ========== */
-  const _map = { tx: 0, ty: 0, k: 1, W: 0, H: 0, drag: null, pan: null, paint: null, sel: null, mode: 'move', paintFog: true, _wire: false, cur: null, curType: 'plot', regionPts: null, editMk: null, ellipse: null, measurePts: null, lastHover: '' };
+  const _map = { tx: 0, ty: 0, k: 1, drag: null, pan: null, paint: null, sel: null, mode: 'move', paintFog: true, _wire: false, cur: null, curType: 'plot', regionPts: null, editMk: null, ellipse: null, measurePts: null, lastHover: '' };
   function mapCanvas() { return q('mapCanvas'); }
   function mapCtx() { const c = mapCanvas(); return c ? c.getContext('2d') : null; }
   function mapToWorldX(cx) { return (cx - _map.tx) / _map.k; }
@@ -8530,7 +8530,12 @@
     const dpr = window.devicePixelRatio || 1;
     const W = cv.clientWidth, H = cv.clientHeight;
     if (W === 0 || H === 0) return;
-    if (W !== _map.W || H !== _map.H) { _map.W = W; _map.H = H; cv.width = W * dpr; cv.height = H * dpr; }
+    /* P0-4：位图尺寸按「当前 canvas 实例」判定。原实现把 W/H 记在 _map 上，
+     * 而 mapBack()/renderMapBoard() 每次重开都会重建 <canvas>（属性尺寸回到默认 300×150），
+     * 记的值却没复位 → 第二次进入永远不再扩容，画面糊成 300×150。
+     * 直接比 canvas 自身属性，天然按实例缓存，重开必重建。 */
+    const pxW = Math.round(W * dpr), pxH = Math.round(H * dpr);
+    if (cv.width !== pxW || cv.height !== pxH) { cv.width = pxW; cv.height = pxH; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.save();
