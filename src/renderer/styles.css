@@ -1,9 +1,12 @@
-/* ===== 主题皮肤（CSS 变量驱动，一键切换） ===== */
+/* ===== 主题皮肤（CSS 变量驱动，一键切换） =====
+   次要文字令牌对比度口径（P1-3）：--ink 始终 ≥11.4:1；--ink-soft ≥8.1:1、--ink-faint ≥7.25:1
+   按各自主题最不利底色（暗色主题取最浅卡片 card2、浅色主题取最深底色 bg/bg3）反推，
+   保证 10~11.5px 的小号标签也满足 7:1，且 soft > faint 的层次不倒置。 */
 :root[data-theme="ember"]{
   --bg:#151009; --bg2:#1d170e; --bg3:#261d12;
   --panel:#211a10; --panel2:#2a2115; --panel3:#332817;
   --card:#282013; --card2:#302617;
-  --ink:#efe3c6; --ink-soft:#bdab81; --ink-faint:#a89770;
+  --ink:#efe3c6; --ink-soft:#cec1a2; --ink-faint:#c3b79c;   /* soft 原 #bdab81(6.39) / faint 原 #a89770(5.03) */
   --accent:#c89a3f; --accent2:#e6c579; --line:#4b3c22;   /* 边框提亮一档：暗底卡片分层更清晰 */
   --danger:#e4744f; --ok:#8ab76e; --warn:#dda84e;
   --shadow:0 10px 30px rgba(0,0,0,.5); --radius:12px;
@@ -17,7 +20,7 @@
   --bg:#f2ebe0; --bg2:#f8f2e8; --bg3:#f4ede2;
   --panel:#fffdf8; --panel2:#f8f2e8; --panel3:#f0e7d9;
   --card:#fffdf8; --card2:#fbf6ec;
-  --ink:#2a231a; --ink-soft:#6a5d49; --ink-faint:#716654;
+  --ink:#2a231a; --ink-soft:#4b4233; --ink-faint:#51493c;   /* soft 原 #6a5d49(5.23) / faint 原 #716654(4.59) */
   --accent:#b3402f; --accent2:#8f271c; --accent-ink:#fff8f1;
   --seal:#b3402f; --seal2:#c8503a; --blue:#2f4a6b;
   --line:#e7ddca; --line2:#d6c7a9; --line3:#c4b290;
@@ -32,7 +35,7 @@
   --bg:#f4f6f9; --bg2:#ffffff; --bg3:#eef1f5;
   --panel:#ffffff; --panel2:#f7f9fb; --panel3:#eef1f5;
   --card:#ffffff; --card2:#f7f9fb;
-  --ink:#1f2733; --ink-soft:#5b6b7c; --ink-faint:#626e7c;
+  --ink:#1f2733; --ink-soft:#3e4955; --ink-faint:#47505a;   /* soft 原 #5b6b7c(4.83) / faint 原 #626e7c(4.59) */
   --accent:#2f6fb3; --accent2:#1c4f8a; --line:#e3e8ee;
   --danger:#d64545; --ok:#3f9d5b; --warn:#cc8a1e;
   --shadow:0 6px 18px rgba(30,50,80,.10); --radius:10px;
@@ -43,7 +46,7 @@
   --bg:#0a0f1e; --bg2:#0d1526; --bg3:#111b30;
   --panel:#0f1830; --panel2:#14203e; --panel3:#182648;
   --card:#111b33; --card2:#16233f;
-  --ink:#d9e8ff; --ink-soft:#7e9ac4; --ink-faint:#7990b5;
+  --ink:#d9e8ff; --ink-soft:#afc0da; --ink-faint:#a7b6ce;   /* soft 原 #7e9ac4(5.18) / faint 原 #7990b5(4.59) */
   --accent:#22e0c0; --accent2:#ff5bd0; --line:#2c4470;   /* 边框提亮一档：暗底卡片分层更清晰 */
   --danger:#ff5b6a; --ok:#39e07f; --warn:#ffc857;
   --shadow:0 10px 30px rgba(0,0,0,.55); --radius:12px;
@@ -54,7 +57,7 @@
   --bg:#1a1619; --bg2:#211c20; --bg3:#292326;
   --panel:#221d21; --panel2:#2a2428; --panel3:#322b30;
   --card:#251f24; --card2:#2d262b;
-  --ink:#e6dfd0; --ink-soft:#a89f8c; --ink-faint:#9c9586;
+  --ink:#e6dfd0; --ink-soft:#cbc6bb; --ink-faint:#c0bcb2;   /* soft 原 #a89f8c(5.25) / faint 原 #9c9586(4.63) */
   --accent:#d3a24c; --accent2:#e6c07a; --line:#4c4249;   /* 边框提亮一档：暗底卡片分层更清晰 */
   --danger:#e07a5f; --ok:#8fab67; --warn:#d9b04a;
   --shadow:0 10px 30px rgba(0,0,0,.5); --radius:12px;
@@ -683,7 +686,9 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 /* 内容区背景更柔和 */
 .content{padding:24px 30px}
 .page-title h2{letter-spacing:.4px}
-.page-title .hint{opacity:.9}
+/* 页标题右侧提示：不再用 opacity 二次压淡（12px 小字叠加 0.9 透明度会把 7.3:1 打到 5.8:1），
+   层级交给 --ink-faint 令牌本身 */
+.page-title .hint{opacity:1}
 
 /* 卡片：hover 微上浮 + 柔和边缘光 */
 .card{transition:transform .18s,box-shadow .22s,border-color .18s}
@@ -1410,7 +1415,9 @@ button.ghost.small-secondary{opacity:.85}
 .cab-row .cr-nm{font-family:var(--serif);font-size:13.5px;font-weight:600;color:var(--ink);
   min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cab-row .cr-fav{margin-left:auto;flex:0 0 auto;font-size:12px;color:var(--warn)}
-.cab-row .cr-fav.dim{color:var(--ink-faint);opacity:.55}
+/* 未收藏星标：0.55 透明度会把图标压到 2.6:1（低于非文字 3:1 底线），提到 0.82；
+   与已收藏（--warn 琥珀）仍靠色相区分，不再靠压暗 */
+.cab-row .cr-fav.dim{color:var(--ink-faint);opacity:.82}
 .cab-row .cr-l2{margin-top:3px;font-size:11.5px;color:var(--ink-faint);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cab-row .cr-l3{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
