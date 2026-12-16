@@ -10545,10 +10545,28 @@
     closeAllMenus();
     if (!open) m.hidden = false;
   }
+  /* P0-3：顶栏「⋯」次要操作菜单（备份 / 打开数据文件夹） */
+  function toggleTopMore() {
+    const m = q('topMoreMenu'); if (!m) return;
+    const open = m.hidden !== true;
+    closeAllMenus();
+    if (!open) {
+      m.hidden = false;
+      const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'true');
+    }
+  }
+  function closeTopMore() {
+    const m = q('topMoreMenu'); if (m) m.hidden = true;
+    const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'false');
+  }
   function closeAllMenus() {
     const mm = (S._moreEls || []);
     for (const el of mm) if (el) el.hidden = true;
     const tbm = q('tbMoreMenu'); if (tbm) tbm.hidden = true;
+    const tpm = q('topMoreMenu'); if (tpm) {
+      tpm.hidden = true;
+      const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'false');
+    }
     const ctx = q('ctxMenu'); if (ctx) ctx.hidden = true;
   }
 
@@ -10754,6 +10772,7 @@
     tagJump, tagFilter, tagRenameModal, tagMergeModal, tagMergeInto, addTagGlobal,
     handoutOpen, handoutExport, toggleHandoutAll,
     toggleMoreMenu, setDensity, toggleDensity, openCtx, setCustomOrder, applyCustomOrder, bindCardDrag,
+    toggleTopMore, closeTopMore,
     toggleCabinet, cabPick,
     encNew, encOpen, closeEnc, encDel, encSetFlow, encPull, encAddManual, encDelUnit, encHp, encToggleStatus,
     encNext, encPrev, encNextTo, encGoRef, encGoFromCard, encSettle,

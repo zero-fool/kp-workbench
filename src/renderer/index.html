@@ -69,8 +69,14 @@
       <button class="ghost" id="btnDensity" title="切换卡片密度：紧凑 / 舒适" onclick="WB.toggleDensity()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rows"></use></svg>密度</button>
       <button class="ghost" id="btnGmMode" title="开团模式（F2）：一屏聚合 当前幕 / 待兑现伏笔 / 遭遇战 / 快捷骰 / 常用收藏" onclick="WB.toggleGmMode()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bolt"></use></svg><span id="gmBtnLabel">开团</span></button>
       <button class="ghost" id="btnQuickNote" title="随手便签（Ctrl+Shift+N）：任意界面记一句，团后一键归档为 日志 / 伏笔 / NPC" onclick="WB.openQuickNote()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pen"></use></svg>便签</button>
-      <button class="ghost" id="btnBackup" title="立即备份"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg>备份</button>
-      <button class="ghost" id="btnFolder" title="打开数据文件夹"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-folder"></use></svg>文件夹</button>
+      <!-- P0-3：窄窗（1000×680）下顶栏溢出，把「备份 / 文件夹」这类低频次要操作收进「⋯」 -->
+      <span class="more-anchor top-more">
+        <button class="ghost" id="btnTopMore" title="更多操作（备份 / 打开数据文件夹）" aria-haspopup="true" aria-expanded="false" onclick="WB.toggleTopMore()">⋯</button>
+        <div class="more-menu" id="topMoreMenu" hidden onclick="WB.closeTopMore()">
+          <button id="btnBackup" title="立即备份"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg>备份</button>
+          <button id="btnFolder" title="打开数据文件夹"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-folder"></use></svg>文件夹</button>
+        </div>
+      </span>
     </div>
     <div class="win-ctl" id="winCtl">
       <button class="wc" id="wcMin" title="最小化"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-min"></use></svg></button>

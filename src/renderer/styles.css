@@ -1836,8 +1836,7 @@ button:hover>.ic{transform:translateY(-1px)}
 .gm-on #winBar .top-actions #themeSelect,
 .gm-on #winBar .top-actions #btnDensity,
 .gm-on #winBar .top-actions #btnQuickNote,
-.gm-on #winBar .top-actions #btnBackup,
-.gm-on #winBar .top-actions #btnFolder{display:none !important}
+.gm-on #winBar .top-actions #btnTopMore{display:none !important}
 .gm-on #winBar .top-actions{margin-left:auto}
 .gm-on #btnGmMode{color:var(--accent);border-color:var(--accent)}
 .gm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;
@@ -1984,3 +1983,18 @@ summary.dsec{min-height:24px}
 /* 就地帮助「?」：视觉尺寸不动，用伪元素把命中区外扩到 27~28px */
 .helptip{position:relative}
 .helptip::after{content:"";position:absolute;inset:-6px;border-radius:50%}
+
+/* ===== P0-3 顶栏窄窗收敛（WP-13 P0）：品牌单行省略 + 次要操作进「⋯」 ===== */
+/* 品牌区允许收缩，标题/副标题单行省略；不再因换行把顶栏撑高（1000×680 曾溢出 2px） */
+#winBar .brand{min-width:0}
+#winBar .brand .logo{flex:0 0 auto}
+#winBar .brand-text{min-width:0;overflow:hidden}
+#winBar .brand-text b,
+#winBar .brand-text .sub{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 「⋯」触发器与既有 .more-menu 体系复用，只收敛按钮尺寸 */
+/* 顶栏自带 backdrop-filter 会形成层叠上下文，默认 z-index:auto 时其下拉菜单会被后绘制的
+   内容区盖住（只露出顶栏那一条）；提到 20（低于弹窗 50 / 命令面板 300 / 看板 50） */
+#winBar{position:relative;z-index:20}
+#winBar .top-more{display:inline-flex;align-items:center}
+#winBar .top-more>#btnTopMore{padding:0 11px;font-size:16px;line-height:1;letter-spacing:1px}
+#winBar .top-more .more-menu button .ic{width:15px;height:15px}
