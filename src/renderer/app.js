@@ -695,7 +695,7 @@
   }
   /* 浮层（弹窗/命令面板/全局搜索/新手引导）打开时不响应单键跳转，避免误切背后视图 */
   function anyOverlayOpen() {
-    return ['modalMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
+    return ['modalMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
   }
   function paintShortcuts() {
     const box = q('shortcutList'); if (!box) return;
@@ -6557,7 +6557,7 @@
   }
   let _modalCancel = null; /* 当前弹窗的「取消」回调（供“先写入再确认”的弹窗回滚用） */
   function closeModal() {
-    q('modalMask').hidden = true; q('confirmMask').hidden = true;
+    q('modalMask').hidden = true;
     if (typeof _modalCancel === 'function') { const f = _modalCancel; _modalCancel = null; try { f(); } catch (_) { /* 回滚失败不影响关闭 */ } }
   }
   /* ================= UI 审计整改（P1-1 / P1-3 / P2-1） =================
@@ -6598,7 +6598,7 @@
     } catch (_) { /* 语义增强失败不影响功能 */ }
   }
   /* 弹窗焦点圈闭 */
-  const DIALOG_MASK_IDS = ['modalMask', 'confirmMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask'];
+  const DIALOG_MASK_IDS = ['modalMask', 'onboardMask', 'noteMask', 'paletteMask', 'gSearchMask'];
   const FOCUSABLE_SEL = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let _dlgRestore = null;
   function dialogMasksVisible() {
