@@ -1969,3 +1969,18 @@ h2>.helptip,h4>.helptip{width:15px;height:15px;font-size:10px}
 
 /* 8) 快捷提问按钮（空态）等价 ghost，仅收敛尺寸差异 */
 .chat-empty .ce-quick .ghost{height:30px;padding:0 12px}
+
+/* ===== P0-5 命中区修正（WP-13 P0）：可点元素有效高度 ≥ 24px ===== */
+/* 状态条：条目本身给到 24px 命中高，纵向 padding 收紧到 2px，
+   整条高度保持 29px（2+24+2+1 边框），不挤压上方内容区 */
+.statusbar{padding:2px 18px}
+.statusbar .sb-item{min-height:24px}
+/* 卡片交叉引用徽标：23px → 24px（单行徽标，定高不会折行） */
+.xref-badge{height:24px}
+/* 地图卡片「打开 / 删除」小按钮：23px → 24px */
+.map-ops .ghost{min-height:24px}
+/* 可折叠分区标题（summary.dsec）：20~21px → 24px */
+summary.dsec{min-height:24px}
+/* 就地帮助「?」：视觉尺寸不动，用伪元素把命中区外扩到 27~28px */
+.helptip{position:relative}
+.helptip::after{content:"";position:absolute;inset:-6px;border-radius:50%}
