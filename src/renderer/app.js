@@ -1087,7 +1087,7 @@
     if (!entries.length) listRows = '<div class="empty">本轮尚无 AI 调用。去跑一次资料生成 / 地图 / 对话等即可在此看到用量。</div>';
     else {
       listRows = entries.map(it => {
-        const status = it.cancelled ? '<span style="color:var(--warn)">已取消</span>' : (it.error ? '<span style="color:var(--danger)">失败' + (it.status ? ' ' + it.status : '') + '</span>' : '<span style="color:var(--ok);opacity:.85">成功</span>');
+        const status = it.cancelled ? '<span style="color:var(--warn)">已取消</span>' : (it.error ? '<span style="color:var(--danger-ink)">失败' + (it.status ? ' ' + it.status : '') + '</span>' : '<span style="color:var(--ok);opacity:.85">成功</span>');
         const toks = (typeof it.totalTokens === 'number') ? fmtNum(it.promptTokens || 0) + '/' + fmtNum(it.completionTokens || 0) + '/' + fmtNum(it.totalTokens) : '<span class="hint">—</span>';
         return `<tr><td style="white-space:nowrap;padding:5px 8px">${fmtClockAt(it.at)}</td><td style="padding:5px 8px">${esc(it.label || 'AI')}</td><td style="white-space:nowrap;padding:5px 8px">${fmtClock(it.ms || 0)}</td><td style="white-space:nowrap;padding:5px 8px">${toks}</td><td style="white-space:nowrap;padding:5px 8px">${status}</td></tr>`;
       }).join('');
@@ -1109,7 +1109,7 @@
       </div>
       ${budget.limit > 0 ? `<div style="margin-bottom:12px">
         <div class="ai-budget-bar"><div class="ai-budget-fill ${budgetRatio >= 1 ? 'over' : (budgetRatio >= (Number(budget.warn) || 80) / 100 ? 'warn' : '')}" style="transform:scaleX(${Math.max(0, Math.min(1, budgetRatio))})"></div></div>
-        <div class="hint" style="margin-top:4px">已用 ${aiMoney(budgetCost)} / ${aiMoney(budget.limit)}（${Math.round(budgetRatio * 100)}%）${budgetRatio >= 1 ? ' · <b style="color:var(--danger)">已超预算</b>' : (budgetRatio >= (Number(budget.warn) || 80) / 100 ? ' · <b style="color:var(--warn)">接近预算</b>' : '')}</div>
+        <div class="hint" style="margin-top:4px">已用 ${aiMoney(budgetCost)} / ${aiMoney(budget.limit)}（${Math.round(budgetRatio * 100)}%）${budgetRatio >= 1 ? ' · <b style="color:var(--danger-ink)">已超预算</b>' : (budgetRatio >= (Number(budget.warn) || 80) / 100 ? ' · <b style="color:var(--warn)">接近预算</b>' : '')}</div>
       </div>` : ''}
       <details class="ai-budget-card">
         <summary>💰 费用估算与预算设置</summary>
@@ -1136,7 +1136,7 @@
             <td style="padding:5px 8px">${h.calls}</td>
             <td style="padding:5px 8px">${h.success}%</td>
             <td style="padding:5px 8px">${fmtClock(h.avgMs)}</td>
-            <td style="padding:5px 8px">${h.lastStatus === 'ok' ? '<span style="color:var(--ok)">正常</span>' : '<span style="color:var(--danger)">异常</span>'}</td>
+            <td style="padding:5px 8px">${h.lastStatus === 'ok' ? '<span style="color:var(--ok)">正常</span>' : '<span style="color:var(--danger-ink)">异常</span>'}</td>
           </tr>`).join('')}
         </tbody></table>
       </details>` : ''}
@@ -1908,7 +1908,7 @@
       const label = a.name === 'main' ? '主档案（默认）' : a.name;
       const when = a.modified ? new Date(a.modified).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       h += `<div class="arow" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;${active ? 'background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:var(--accent)' : ''}">
-        <span style="flex:0 0 auto;color:var(--accent)">${active ? '✔' : '○'}</span>
+        <span style="flex:0 0 auto;color:var(--accent-ink-strong)">${active ? '✔' : '○'}</span>
         <span style="font-weight:600">${esc(label)}</span>
         <span class="hint">${when}${active ? ' · 使用中' : ''}</span><span class="grow"></span>
         ${!active ? `<button data-ar="${esc(a.name)}" data-open>打开</button>` : '<button class="ghost" disabled>当前档案</button>'}
@@ -8606,7 +8606,7 @@
         </div>
       </div>
       <div id="mapStatus" class="map-status"></div>
-      <div id="mapRegionTip" class="map-status" style="color:var(--accent);bottom:34px"></div>
+      <div id="mapRegionTip" class="map-status" style="color:var(--accent-ink-strong);bottom:34px"></div>
     </div>`;
     contentInner(html);
     const stage = q('mapStage'); if (stage) { _map._wire = false; mapWire(stage); }
@@ -9589,7 +9589,7 @@
         <div class="statcard"><div class="stn" style="color:var(--accent2)">${log.length}</div><div class="stl">总投骰次数</div></div>
         <div class="statcard"><div class="stn" style="color:var(--ok)">${success}</div><div class="stl">成功</div></div>
         <div class="statcard"><div class="stn" style="color:var(--warn)">${crit}</div><div class="stl">大成功</div></div>
-        <div class="statcard"><div class="stn" style="color:var(--danger)">${fail}</div><div class="stl">失败</div></div>
+        <div class="statcard"><div class="stn" style="color:var(--danger-ink)">${fail}</div><div class="stl">失败</div></div>
       </div>`;
       html += `<div class="statline">按规则：` + Object.entries(ruleCount).map(([k, v]) => `${k} ${v} 次`).join(' · ') + `</div>`;
       const top = {};
@@ -11636,7 +11636,7 @@
         <div class="hint" style="margin-top:10px">或从下拉选择目标后“确定连线”：</div>
         <select id="relEdgeTo" style="width:100%">${cand}<option value="__pick" selected>在画布上点选…</option></select>
         <button class="ghost" style="width:100%;margin-top:6px" onclick="WB.relConfirmEdge('${escJs(n.id)}')">⇄ 确定连线</button>
-        ${_rel.edgeMode ? `<div class="hint" style="color:var(--accent);margin-top:8px">正等待在画布上点击目标节点（Esc 取消）</div>` : ''}`;
+        ${_rel.edgeMode ? `<div class="hint" style="color:var(--accent-ink-strong);margin-top:8px">正等待在画布上点击目标节点（Esc 取消）</div>` : ''}`;
     } else {
       const e = sel.edge;
       const eOpts = REL_ETYPES.map(([v, l]) => `<option value="${esc(v)}" ${e.type === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
