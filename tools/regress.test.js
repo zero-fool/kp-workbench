@@ -779,9 +779,12 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
 
   console.log('\n[T15] 卡片拖拽排序可用性（2.8.1 修复）：手柄无响应 / 与收藏星标重叠 / 交互控件被拖拽吞掉');
   const CSS = require('fs').readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
+  /* P5-7：bindCardDrag / setCustomOrder 已迁入 views/data.js，本组静态断言随之改读该文件
+   * （断言内容、正则与判据均未放宽，只换抽取目标）。 */
+  const dragSrc = fs.readFileSync(path.join(RENDERER_DIR, 'views', 'data.js'), 'utf8');
   /* 1) 根因：q() 是 getElementById 封装，传类名恒为 null，导致 bindCardDrag 直接 return */
   check('T15 bindCardDrag 按真实 id 取网格（q("cardgrid")）', () => {
-    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(src);
+    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(dragSrc);
     if (!fn) return 'bindCardDrag 未找到';
     return (/\bq\('cardgrid'\)/.test(fn[0]) && !/\bq\('\.cardgrid'\)/.test(fn[0])) ? true : '仍在使用类名查询';
   });
@@ -797,7 +800,7 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
   })();
   /* 3) 拖拽必须捕获指针，否则指针移出网格即失效、松手不落盘（其余拖拽均已具备） */
   check('T15 bindCardDrag / bindDashDrag 均调用 setPointerCapture', () => {
-    const a = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(src);
+    const a = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(dragSrc);
     const b = /function bindDashDrag\([\s\S]*?\n  \}/.exec(src);
     if (!a || !b) return '拖拽函数未找到';
     if (!/setPointerCapture/.test(a[0])) return 'bindCardDrag 未捕获指针';
@@ -806,7 +809,7 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
   });
   /* 4) 按下即 preventDefault 会吞掉卡内交互控件，必须先排除；拖拽手柄本身必须能起拖（P4-3 修正） */
   check('T15 拖拽起始排除卡内交互控件（按钮/输入/星标/引用徽标），手柄可起拖', () => {
-    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(src);
+    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(dragSrc);
     if (!fn) return 'bindCardDrag 未找到';
     const body = fn[0];
     const guard = /closest\('button,input,select,textarea,a,label,\.fav-btn,\.xref-badge'\)/.test(body);
@@ -837,7 +840,7 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
   check('T15 拖动中的卡片禁用 hover 位移（避免抖动）', () =>
     /\.card\.drag-placing\{[^}]*transform:none!important/.test(CSS) ? true : '缺少 .card.drag-placing 位移压制');
   check('T15 卡片拖拽态类名与 JS 一致（drag-placing）', () => {
-    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(src);
+    const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(dragSrc);
     if (!fn) return 'bindCardDrag 未找到';
     return (/classList\.add\('drag-placing'\)/.test(fn[0]) && /classList\.remove\('drag-placing'\)/.test(fn[0]))
       ? true : 'JS 与 CSS 的拖拽态类名不一致';

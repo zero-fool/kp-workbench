@@ -21,7 +21,6 @@
       tplList, tplName, schemaFor, entitySearchLower, entityHasTag, applyCustomOrder,
       isFav, favIds, emptyStateHTML, DEMO_SEED, EMPTY_LEARN, helpTip, relatedChipsHTML,
       xrefHits, persist, pushAudit, toast, uid, closeModal, appConfirm, switchView, tagsToArr,
-      bindCardDrag, setCustomOrder,
       fmtBytes, fmtNum, readSmallFile, _impRawVal, _importFiles, wsRelease, wsHold
     } = KP;
 
@@ -801,16 +800,83 @@
     dload(lines.join('\n'), 'md', 'text/markdown;charset=utf-8', 'Markdown');
   }
 
-  /* 卡片拖拽（bindCardDrag）与 setCustomOrder 的实现仍留在 app.js：tools/regress.test.js 的 T15
-     以「app.js 内函数体」为断言对象，迁走会让静态回归失效。本模块经 KP 注入调用同一份实现，
-     渲染路径与拖拽行为保持不变。 */
+  /* 卡片拖拽（bindCardDrag）与顺序落盘（setCustomOrder）自 app.js 迁入：与网格渲染同模块，
+   * 写入仍走 KP.set（dvCustom 为共享状态顶层字段）。tools/regress.test.js 的 T15 断言目标
+   * 已随之改为本文件，断言内容不变。 */
+  function setCustomOrder(kind, ids) {
+    if (!S.dvCustom) KP.set('dvCustom', {});
+    S.dvCustom[kind] = ids;
+    persist();
+  }
+  /* B2：卡片拖拽排序（custom 档）。核心同 bindDashDrag 的 Pointer Events 做法。 */
+  function bindCardDrag() {
+    /* 修复：q() 是 getElementById 的封装，原先这里传入的是类名选择器，等于按 id 去查一个类名，
+     * 恒为 null 而直接 return，导致「自定义排序」下拖拽手柄完全没反应。改为按网格的真实 id 查询。 */
+    const box = q('cardgrid'); if (!box) return;
+    /* P4-3：分页/分帧渲染下首帧时网格还可能是空的，不能再用「有子节点」作为绑定前提，
+     * 否则拖拽在 >300 张的网格里完全绑不上；命中判定改到 pointerdown 事件发生时再做。 */
+    let activeEl = null, startX = 0, startY = 0, dragging = false;
+    const THRESH = 4;
+    const insertionIndex = (e) => {
+      let idx = 0;
+      for (const c of box.children) {
+        if (c === activeEl) continue;
+        const r = c.getBoundingClientRect();
+        const midX = r.left + r.width / 2, midY = r.top + r.height / 2;
+        const past = Math.abs(e.clientY - midY) < r.height * 0.6 ? e.clientX > midX : e.clientY > midY;
+        if (!past) break;
+        idx++;
+      }
+      return idx;
+    };
+    const onMove = (e) => {
+      if (!activeEl) return;
+      const dx = Math.abs(e.clientX - startX), dy = Math.abs(e.clientY - startY);
+      if (!dragging) {
+        if (dx < THRESH && dy < THRESH) return;
+        dragging = true;
+        activeEl.classList.add('drag-placing');
+      }
+      const idx = insertionIndex(e);
+      const cur = [].indexOf.call(box.children, activeEl);
+      if (idx !== cur) { box.insertBefore(activeEl, box.children[idx] || null); }
+    };
+    const endDrag = (e) => {
+      if (!activeEl) return;
+      activeEl.classList.remove('drag-placing');
+      if (dragging) {
+        const kind = activeEl.dataset.kind;
+        const order = [].map.call(box.children, c => c.dataset.id);
+        if (kind && order.length) setCustomOrder(kind, order);
+      }
+      activeEl = null; dragging = false;
+    };
+    box.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const t = e.target && e.target.closest ? e.target.closest('.card.dragsortable') : null;
+      if (!t || !box.contains(t)) return;
+      /* 卡片内的交互控件（收藏星标 .fav-btn、交叉引用徽标 .xref-badge、多选框、编辑/删除等
+       * 按钮、输入类控件）不参与拖拽。否则按下即 preventDefault，会干扰这些控件的点击与聚焦。
+       * P4-3：.sort-handle 是拖拽手柄本身，必须能起拖（此前被误列入排除项，按手柄完全拖不动）。 */
+      if (e.target.closest && e.target.closest('button,input,select,textarea,a,label,.fav-btn,.xref-badge')) return;
+      activeEl = t; startX = e.clientX; startY = e.clientY; dragging = false;
+      /* 关键修复：捕获指针。否则指针一旦移出网格范围，pointermove/pointerup 不再派发，
+       * 拖拽会中途失灵、松手也不落盘（看板拖拽与关系网拖拽均已有这一步）。 */
+      try { box.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+    box.addEventListener('pointermove', onMove);
+    box.addEventListener('pointerup', endDrag);
+    box.addEventListener('pointercancel', endDrag);
+  }
 
     return {
       renderDataView, entityRows, cabRowHTML, cabDetailHTML, cabPick, cabPaint, toggleCabinet,
       setViewTpl, setViewSort, setViewSrc,
       toggleBatch, toggleSel, batchSelIds, batchSelectAll, batchDel, batchFav, batchExport, exportIds,
       xrefBadgeHTML, xrefSlotHTML, fillXrefSlots,
-      fillImport, importContent, doImport, exportPick, exportView
+      fillImport, importContent, doImport, exportPick, exportView,
+      bindCardDrag, setCustomOrder
     };
   };
 })();
