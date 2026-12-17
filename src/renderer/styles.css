@@ -1639,9 +1639,11 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   background:color-mix(in srgb,var(--accent) 12%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent),var(--el-1)}
 .nav.active .ic{color:var(--accent-ink-strong)}
-.nav.active::before{content:"";position:absolute;left:0;top:50%;width:3px;border-radius:0 3px 3px 0;
-  background:var(--accent);translate:0 -50%;animation:navIn var(--dur-slow) var(--ease) both}
-@keyframes navIn{from{height:0;opacity:0}to{height:20px;opacity:1}}
+.nav.active::before{content:"";position:absolute;left:0;top:50%;width:3px;height:20px;
+  border-radius:0 3px 3px 0;background:var(--accent);translate:0 -50%;
+  transform-origin:50% 50%;animation:navIn var(--dur-slow) var(--ease) both}
+/* 指示条「长出来」：原先动画 height（每帧强制布局），改为 scaleY（合成层，零布局） */
+@keyframes navIn{from{height:20px;opacity:0;transform:scaleY(.15)}to{height:20px;opacity:1;transform:scaleY(1)}}
 .navc{font-family:var(--mono);font-size:10px;line-height:16px;min-width:20px;padding:0 6px;
   border-radius:99px;border:1px solid var(--line);
   background:color-mix(in srgb,var(--ink) 4%,transparent);color:var(--ink-faint)}
@@ -1769,9 +1771,25 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   outline-offset:2px;border-radius:6px}
 [role="button"]{cursor:pointer}
 ::selection{background:color-mix(in srgb,var(--accent) 26%,transparent)}
+/* P6-5：reduced-motion 全覆盖——时长近零 + 延迟清零 + 循环动画直接停 + 入场不留位移，
+   四件事必须一起做，否则「0.001ms 转一圈」的旋转/呼吸反而成了新的闪动源。 */
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
-    transition-duration:.001ms!important}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;
+    animation-iteration-count:1!important;transition-duration:.001ms!important;
+    transition-delay:0s!important;scroll-behavior:auto!important}
+  /* ① 循环/一次性装饰动画：直接停掉 */
+  .statusbar .sb-dot{animation:none!important}
+  .ai-busy-spin,button.ai-running::after{animation:none!important}
+  .think-ind.streaming::after{animation:none!important;opacity:1}
+  .rel-n-pulse,.qq-api-dot.run,.qq-dot.run{animation:none!important}
+  .dice-channel-card.flash,.helpcard.help-flash{animation:none!important}
+  /* ② 入场位移/缩放：直接以终态出现（不保留 transform 位移） */
+  .modal,.palette,.toast,.ai-busy,.chatdrawer,.more-menu,.ctx-menu,
+  .dash-hero .dh-img,.empty.empty-illus .ei-img,.cab-row,.content>section,
+  .content>.page-title,.content>.cabwrap,.nav.active::before,.cab-row.on::before,
+  .script-scene,.gm-card{animation:none!important;transform:none!important}
+  /* ③ 布局类过渡：侧栏收放不做动画，直接换宽 */
+  .sidebar{transition:none!important}
 }
 
 /* ============================================================
