@@ -12674,15 +12674,12 @@
    * 这里（DOMContentLoaded、init 之前）用同一份运行期状态与方法水合成实例，
    * 使视图模块既能独立成文件，又与 app.js 共享 S / persist / esc 等的单一来源。 */
   function hydrateViews() {
-    const KP = {
+    /* P5-0：水合面、S 只读视图与 WB 注册位已收口到 core/ctx.js，这里只交出闭包内的运行期能力。
+       键名与原来一致，模块拿到的仍是同一份 S（只读包装）与方法引用。 */
+    window.KPCtx.hydrate({
       q, esc, escJs, uid, S, CH, persist, toast, contentInner, APP_VERSION, CHANGELOG,
       updaterApi, updHumanSize, DATA_TYPE, STATS_K
-    };
-    window.KP = KP;
-    const reg = window.KPViews || {};
-    for (const k of Object.keys(reg)) {
-      if (typeof reg[k] === 'function') reg[k] = reg[k](KP);
-    }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
