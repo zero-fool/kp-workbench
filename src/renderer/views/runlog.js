@@ -12,7 +12,8 @@
     const { q, esc, contentInner, toast } = KP;
 
   const RUNLOG_LEVELS = ['INFO', 'WARN', 'ERROR'];
-  const _runlog = { day: '', level: '', query: '', buf: [] };
+  const RUNLOG_PAGE = 400;   // P4-4：运行记录分页，first 400 行，点「继续显示」再追加 400
+  const _runlog = { day: '', level: '', query: '', buf: [], lines: [], shown: RUNLOG_PAGE };
   async function renderRunlog() {
     let html = `<div class="page-title"><h2>📜 运行记录</h2><span class="hint">软件持续记录全过程（不只报错）。遇到问题时可在此查看，或一键导出发给我，即可快速定位。</span>
       <span style="flex:1"></span>
@@ -33,7 +34,8 @@
       <button class="ghost" onclick="WB.runlogFilter()">筛选</button>
       <button class="ghost" onclick="WB.runlogClearFilter()">清除</button>
       <span class="grow"></span><span class="hint" id="rlCount"></span></div>`;
-    html += `<div class="setcard" style="padding:0;overflow:hidden"><pre id="rlBody" class="runlog-body">加载中…</pre></div>`;
+    html += `<div class="setcard" style="padding:0;overflow:hidden"><pre id="rlBody" class="runlog-body">加载中…</pre></div>
+      <div class="toolbar" id="rlMore" style="margin-top:8px"></div>`;
     contentInner(html);
     // 填充日期下拉 + 读取日志
     const dayList = (await window.api.runlog.list().catch(() => [])) || [];
@@ -48,16 +50,28 @@
   }
   async function loadRunlogBody() {
     const body = document.getElementById('rlBody');
-    const cnt = document.getElementById('rlCount');
     if (!body) return;
     body.textContent = '加载中…';
     const r = await window.api.runlog.read({ day: _runlog.day || undefined, level: _runlog.level || undefined, query: _runlog.query || undefined }).catch(() => null) || { lines: [], days: [] };
-    const lines = r.lines || [];
-    body.innerHTML = lines.length
-      ? lines.map(l => `<div>[<span class="rl-t">${esc(l.t)}</span>] [<b class="rl-${l.lv.toLowerCase()}">${l.lv}</b>] <span class="hint">${esc(_runlog.day ? '' : l.day)}</span>${esc(l.msg)}</div>`).join('\n')
-      : '<span class="hint">（当前筛选条件下暂无记录）</span>';
-    if (cnt) cnt.textContent = `共 ${lines.length} 条`;
+    _runlog.lines = r.lines || [];
+    _runlog.shown = RUNLOG_PAGE;
+    paintRunlogLines();
   }
+  function paintRunlogLines() {
+    const body = document.getElementById('rlBody');
+    const cnt = document.getElementById('rlCount');
+    if (!body) return;
+    const lines = _runlog.lines || [];
+    const shown = lines.slice(0, _runlog.shown);
+    body.innerHTML = shown.length
+      ? shown.map(l => `<div>[<span class="rl-t">${esc(l.t)}</span>] [<b class="rl-${l.lv.toLowerCase()}">${l.lv}</b>] <span class="hint">${esc(_runlog.day ? '' : l.day)}</span>${esc(l.msg)}</div>`).join('\n')
+      : '<span class="hint">（当前筛选条件下暂无记录）</span>';
+    const left = lines.length - shown.length;
+    const more = document.getElementById('rlMore');
+    if (more) more.innerHTML = left > 0 ? `<button class="ghost" onclick="WB.runlogMore()">↓ 继续显示（还有 ${left} 行）</button>` : '';
+    if (cnt) cnt.textContent = `共 ${lines.length} 条` + (left > 0 ? ` · 已显示 ${shown.length}` : '');
+  }
+  function runlogMore() { _runlog.shown += RUNLOG_PAGE; paintRunlogLines(); }
   function runlogRefresh() { loadRunlogBody(); }
   function runlogFilter() {
     const qEl = document.getElementById('rlQuery'); if (qEl) _runlog.query = qEl.value.trim();
@@ -81,6 +95,6 @@
   }
   function runlogOpen() { window.api.runlog.open(); }
 
-    return { renderRunlog, loadRunlogBody, runlogRefresh, runlogFilter, runlogPickDay, runlogClearFilter, runlogExport, runlogOpen };
+    return { renderRunlog, loadRunlogBody, runlogRefresh, runlogFilter, runlogPickDay, runlogClearFilter, runlogExport, runlogOpen, runlogMore };
   };
 })();

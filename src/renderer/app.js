@@ -5814,6 +5814,10 @@
     const v = window.KPViews && window.KPViews.runlog;
     if (v && typeof v.runlogOpen === 'function') return v.runlogOpen.apply(this, arguments);
   }
+  function runlogMore() {
+    const v = window.KPViews && window.KPViews.runlog;
+    if (v && typeof v.runlogMore === 'function') return v.runlogMore.apply(this, arguments);
+  }
   /* 数据构成/热力图/活跃曲线（实现已抽出到 views/stats.js，此处保留薄代理桩，供 statsSummaryText 等闭包内调用） */
   function stsComposition(comp, tots) {
     const v = window.KPViews && window.KPViews.stats;
@@ -6655,6 +6659,7 @@
   /* P1-12：150ms 防抖——高频按键合并到一次检索，不再逐键对全库做扫描（2.8.2 已优化序列化，此处再压触发频率） */
   let _gsDeb = null;
   let _searchDeb = null; // 视图内搜索框防抖（见 search()）
+  const GS_PAGE = 120;   // 全局搜索每页条数（首屏 120，触底再 120）
   function globalSearch(v) {
     if (_gsDeb) clearTimeout(_gsDeb);
     _gsDeb = setTimeout(() => { _gsDeb = null; runGlobalSearch(String(v || '')); }, 150);
@@ -6673,17 +6678,11 @@
   function renderGlobalSearch() {
     const kw = (S.globalQuery || '').toLowerCase();
     const typeFilter = (S.gType && S.gType !== 'all') ? S.gType : null;
-    let html = `<div class="page-title"><h2>全局搜索结果</h2><span class="hint">匹配 “${esc(S.globalQuery)}” · 点击结果可直接跳转</span></div>`;
-    html += `<div class="toolbar">`;
-    html += `<button class="${S.gType === 'all' ? '' : 'ghost'}" onclick="WB.setGType('all')">全部</button>`;
-    for (const k of KINDS) html += `<button class="${S.gType === k ? '' : 'ghost'}" onclick="WB.setGType('${k}')">${DATA_TYPE[k]}</button>`;
-    html += `</div><div class="cardgrid">`;
-    let total = 0;
+    const rows = [];
     for (const k of KINDS) {
       if (typeFilter && typeFilter !== k) continue;
       const list = (S.data.entities[k] || []).filter(it => !kw || entitySearchLower(it).indexOf(kw) !== -1);
       for (const it of list) {
-        total++;
         const name = it.name || it.title || '未命名';
         let snippet = '';
         for (const [kk, vv] of Object.entries(it)) {
@@ -6693,15 +6692,43 @@
           if (!snippet) snippet = s;
         }
         if (!snippet) snippet = '—';
-        const snippetTxt = String(snippet).length > 60 ? String(snippet).slice(0, 60) + '…' : snippet;
-        html += `<div class="card search-item"><div class="cname"><span class="cnm">${esc(name)}</span><span class="ctag">${DATA_TYPE[k]}</span></div>
-          <div class="row long"><b>摘要</b>${esc(snippetTxt)}</div>
-          <div class="card-actions"><button class="ghost" onclick="WB.goToEntity('${k}','${it.id}')">跳转查看</button></div></div>`;
+        rows.push({ k, it, name, snippet: String(snippet).length > 60 ? String(snippet).slice(0, 60) + '…' : snippet });
       }
     }
-    html += `</div>`;
+    const total = rows.length;
+    let html = `<div class="page-title"><h2>全局搜索结果</h2><span class="hint">匹配 “${esc(S.globalQuery)}” · 共 ${total} 条${total > GS_PAGE ? `（先显示 ${GS_PAGE} 条，触底继续加载）` : ''} · 点击结果可直接跳转</span></div>`;
+    html += `<div class="toolbar">`;
+    html += `<button class="${S.gType === 'all' ? '' : 'ghost'}" onclick="WB.setGType('all')">全部</button>`;
+    for (const k of KINDS) html += `<button class="${S.gType === k ? '' : 'ghost'}" onclick="WB.setGType('${k}')">${DATA_TYPE[k]}</button>`;
+    html += `</div><div class="cardgrid" id="gsGrid"></div>`;
     if (!total) html += `<div class="empty">未找到匹配条目（可尝试更短的关键词）</div>`;
     contentInner(html);
+    const grid = q('gsGrid');
+    if (!grid) return;
+    const cardOf = (r) => `<div class="card search-item"><div class="cname"><span class="cnm">${esc(r.name)}</span><span class="ctag">${DATA_TYPE[r.k]}</span></div>
+          <div class="row long"><b>摘要</b>${esc(r.snippet)}</div>
+          <div class="card-actions"><button class="ghost" onclick="WB.goToEntity('${r.k}','${escJs(r.it.id)}')">跳转查看</button></div></div>`;
+    /* P4-4：搜索结果分页——首屏 120 条，触底再 120 条（与资料库网格同口径） */
+    let shown = 0;
+    const more = () => {
+      if (shown >= total || !document.body.contains(grid)) return;
+      const end = Math.min(shown + GS_PAGE, total);
+      const buf = [];
+      for (; shown < end; shown++) buf.push(cardOf(rows[shown]));
+      grid.insertAdjacentHTML('beforeend', buf.join(''));
+    };
+    more();
+    const cont = q('content');
+    if (wsListen && wsListen.on) { window.removeEventListener('scroll', wsListen.on); cont.removeEventListener('scroll', wsListen.on); }
+    const onScroll = () => {
+      if (shown >= total || !document.body.contains(grid)) return;
+      const rc = grid.getBoundingClientRect();
+      if (rc.bottom - window.innerHeight > 640) return;
+      more();
+    };
+    wsListen = { on: onScroll };
+    cont.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
   }
   function add(kind) { editModal(kind, null); }
   function edit(kind, id) { const it = S.data.entities[kind].find(x => x.id === id); if (it) editModal(kind, it); }
@@ -7925,6 +7952,7 @@
    * 需要改状态/勾线索时给明确出口（剧本原文 · 设为当前 / 回开团台）。
    * ============================================================ */
   let _scenePick = -1;
+  let scAsideScroll = null;   // 分幕列表增量追加的滚动回调（重进视图先解绑）
   function scenePick(idx) {
     _scenePick = Math.max(0, Number(idx) || 0);
     if (S.view === 'scenes') renderScenes();
@@ -7983,7 +8011,7 @@
     const prog = scriptProgRead(script);
     const st = sceneStatusCounts(script, prog);
     if (_scenePick < 0 || _scenePick >= scenes.length) _scenePick = st.nowIdx >= 0 ? st.nowIdx : 0;
-    const list = scenes.map((sc, i) => {
+    const itemHTML = (sc, i) => {
       const e = scriptSceneProg(prog, i);
       const clueN = (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim()).length;
       const doneN = scriptClueStates(prog, i, (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim())).filter(c => c.done).length;
@@ -7992,16 +8020,38 @@
         <span class="sc-nm">${esc(sc.title || '未命名')}</span>
         <span class="sc-badges"><span class="sc-st st-${e.st}">${esc(scriptStLabel(e.st))}</span>${clueN ? `<span class="sc-clueb">伏笔 ${doneN}/${clueN}</span>` : ''}</span>
       </button>`;
-    }).join('');
+    };
+    /* P4-4：分幕多时（>150）只先渲染首屏 60 幕，滚到底再追加 60 幕；
+     * 选中幕若在未渲染段（如从开团台跳进第 200 幕），首屏先铺到包含它为止。 */
+    const SC_THRESHOLD = 150, SC_STEP = 60;
+    let scShown = scenes.length > SC_THRESHOLD ? Math.min(scenes.length, Math.max(SC_STEP, _scenePick + 1)) : scenes.length;
+    const list = scenes.slice(0, scShown).map((sc, i) => itemHTML(sc, i)).join('');
     const cur = scenes[_scenePick] || {};
     contentInner(`<div class="sc-wrap">
-      <aside class="sc-list">
+      <aside class="sc-list" id="scList">
         <div class="sc-list-h">分幕列表<span class="hint">共 ${scenes.length} 幕 · 已完成 ${st.done}</span></div>
         ${list}
       </aside>
       <main class="sc-main">${sceneDetailHtml(cur, _scenePick, scenes.length, prog)}</main>
     </div>`);
     q('content').classList.add('sc-mode');
+    if (scShown < scenes.length) {
+      const aside = q('scList');
+      if (scAsideScroll) aside.removeEventListener('scroll', scAsideScroll);
+      scAsideScroll = () => {
+        if (!document.body.contains(aside) || scShown >= scenes.length) return;
+        if (aside.scrollTop + aside.clientHeight < aside.scrollHeight - 240) return;
+        const from = scShown;
+        scShown = Math.min(scenes.length, scShown + SC_STEP);
+        const box = document.createElement('div');
+        box.innerHTML = scenes.slice(from, scShown).map((sc, k) => itemHTML(sc, from + k)).join('');
+        while (box.firstChild) aside.appendChild(box.firstChild);
+      };
+      aside.addEventListener('scroll', scAsideScroll, { passive: true });
+      /* 选中幕位于首屏之外时，进入即滚到它 */
+      const selEl = aside.querySelector('.sc-item.on');
+      if (selEl) selEl.scrollIntoView({ block: 'center' });
+    }
   }
 
   /* 重开进度：清空全部状态/兑现/备注，剧本原文不动 */
@@ -11216,7 +11266,7 @@
     encBindToken, encSaveToken, encUnbindToken, encGoMap,
     polishLogs, aiWriteScript, saveNarrStyle, saveAiChunkParams, setAiSceneAutoSkip,
     statsExport, statsCopy,
-    runlogRefresh, runlogFilter, runlogPickDay, runlogClearFilter, runlogExport, runlogOpen
+    runlogRefresh, runlogFilter, runlogPickDay, runlogClearFilter, runlogExport, runlogOpen, runlogMore
   });
 
   let _selSeq = 0;
