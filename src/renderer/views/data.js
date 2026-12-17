@@ -108,6 +108,20 @@
    *  · 首屏 60 行受 DOM 预算约束（≤400 节点）自动收缩，滚动后只保留视口附近的行。 */
   const CABW = { threshold: 150, initial: 60, overscan: 6, maxRows: 80, budget: 400 };
   let _cabV = null;
+  /* P6-4：级联入场只在「进入该视图」时播一次；同一视图内的重绘（编辑/收藏/选中）不再逐行动画。 */
+  let _cabSeq = -1, _cabCascadeUntil = 0, _cabCascadeTid = null;
+  function markCascade(listEl) {
+    if (!listEl) return;
+    const now = performance.now();
+    /* 进入视图开一段「入场窗口」（首渲常分两三趟）：窗口内重绘都算入场，窗口外一律不动。
+       序号由 switchView 在视图真正变化时递增，所以保存/收藏等重绘不会重播。 */
+    const seq = S._viewEnterSeq || 0;
+    if (seq !== _cabSeq) { _cabSeq = seq; _cabCascadeUntil = now + 520; }
+    if (now > _cabCascadeUntil) return;
+    listEl.classList.add('fresh');
+    clearTimeout(_cabCascadeTid);
+    _cabCascadeTid = setTimeout(() => { _cabCascadeUntil = 0; listEl.classList.remove('fresh'); }, 480);
+  }
   function cabRowGap(el) {
     const m = getComputedStyle(el).marginBottom;
     return parseFloat(m) || 0;
@@ -176,6 +190,11 @@
     if (!listEl || !_cabV) return;
     if (_cabV.onScroll) listEl.removeEventListener('scroll', _cabV.onScroll);
     _cabV.onScroll = () => {
+      /* cabPaint 回写 scrollTop 也会触发 scroll 事件：位置没变就不算用户滚动，直接忽略，
+         否则入场级联会被自己的一次回写立刻取消。 */
+      if (_cabV.scrollTop === listEl.scrollTop) return;
+      /* 一旦真的开始滚动，立刻停止级联：新进入窗口的行直接落位，不做入场 */
+      if (listEl.classList.contains('fresh')) { clearTimeout(_cabCascadeTid); listEl.classList.remove('fresh'); }
       if (_cabV.raf) return;
       _cabV.raf = requestAnimationFrame(() => {
         _cabV.raf = 0;
@@ -298,6 +317,7 @@
         const keep = S._cabSig[kind] === sig ? (S._cabScroll[kind] || 0) : 0;
         S._cabSig[kind] = sig;
         const listEl = q('cabList');
+        markCascade(listEl);
         /* 首屏行数按 DOM 预算预收敛（三行档案约 8.5 节点/行 → 44 行 ≈ 374 节点），
          * 实测超预算时 cabPaint 里还有一次安全收缩。 */
         const initRows = window.WBListWindow.fitRows(CABW.budget, 9, CABW.initial);
@@ -329,6 +349,7 @@
       q('content').classList.add('cab-mode');
       _cabV = null;
       const lst = q('cabList');
+      markCascade(lst);
       if (lst && S._cabScroll && S._cabScroll[kind]) lst.scrollTop = S._cabScroll[kind];
       return;
     }

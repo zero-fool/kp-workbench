@@ -1644,6 +1644,9 @@
   function switchView(view) {
     /* 从开团模式跳到任意常规视图即自动退出全屏，避免侧栏被隐藏后用户找不到出口 */
     if (_gmMode && view !== 'gm') { _gmMode = false; applyGmClass(); }
+    /* P6-4：只有「真的换了视图」才递增进入序号——视图模块据此判断是否播放一次性入场级联，
+       同一视图内的重绘（保存/收藏/选中）不会重播。 */
+    if (S.view !== view) S._viewEnterSeq = (S._viewEnterSeq || 0) + 1;
     S.view = view;
     navPush(view);
     paintStatusBar();

@@ -1652,16 +1652,20 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
 .cab-list{background:color-mix(in srgb,var(--panel) 72%,var(--bg2));border:1px solid var(--line);
   border-radius:var(--r);box-shadow:var(--el-1);padding:8px}
 .cab-row{border:1px solid transparent;border-radius:var(--r-sm);background:transparent;
-  animation:rowIn var(--dur-base) var(--ease) both;
   transition:background var(--d2) var(--ease),border-color var(--d2) var(--ease),
              transform var(--d2) var(--ease),box-shadow var(--d2) var(--ease)}
 @keyframes rowIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-.cab-list .cab-row:nth-child(2){animation-delay:var(--stagger)}
-.cab-list .cab-row:nth-child(3){animation-delay:calc(var(--stagger) * 2)}
-.cab-list .cab-row:nth-child(4){animation-delay:calc(var(--stagger) * 3)}
-.cab-list .cab-row:nth-child(5){animation-delay:calc(var(--stagger) * 4)}
-.cab-list .cab-row:nth-child(6){animation-delay:calc(var(--stagger) * 5)}
-.cab-list .cab-row:nth-child(n+7){animation-delay:calc(var(--stagger) * 6)}
+/* P6-4：级联入场只在「刚进入视图」时播放一次（.cab-list.fresh 由 renderDataView 挂、480ms 后摘）。
+   滚动、选中、收藏等重绘不再逐行动画——窗口化每次重建 20~44 行，逐行动画正是滚动掉帧的源头。 */
+.cab-list.fresh .cab-row{animation:rowIn var(--dur-base) var(--ease) both}
+.cab-list.fresh .cab-row:nth-child(2){animation-delay:var(--stagger)}
+.cab-list.fresh .cab-row:nth-child(3){animation-delay:calc(var(--stagger) * 2)}
+.cab-list.fresh .cab-row:nth-child(4){animation-delay:calc(var(--stagger) * 3)}
+.cab-list.fresh .cab-row:nth-child(5){animation-delay:calc(var(--stagger) * 4)}
+.cab-list.fresh .cab-row:nth-child(6){animation-delay:calc(var(--stagger) * 5)}
+.cab-list.fresh .cab-row:nth-child(n+7){animation-delay:calc(var(--stagger) * 6)}
+/* 第 13 行以后不再级联：级联只为「首屏可读」，不为整屏排队 */
+.cab-list.fresh .cab-row:nth-child(n+13){animation-delay:0s}
 .cab-row:hover{background:var(--panel);border-color:var(--line);transform:translateY(-1px);box-shadow:var(--el-1)}
 .cab-row.on{background:color-mix(in srgb,var(--accent) 8%,var(--panel));
   border-color:color-mix(in srgb,var(--accent) 32%,transparent);box-shadow:var(--el-1)}
