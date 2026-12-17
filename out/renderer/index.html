@@ -69,8 +69,23 @@
       <button class="ghost" id="btnDensity" title="切换卡片密度：紧凑 / 舒适" onclick="WB.toggleDensity()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rows"></use></svg>密度</button>
       <button class="ghost" id="btnGmMode" title="开团模式（F2）：一屏聚合 当前幕 / 待兑现伏笔 / 遭遇战 / 快捷骰 / 常用收藏" onclick="WB.toggleGmMode()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bolt"></use></svg><span id="gmBtnLabel">开团</span></button>
       <button class="ghost" id="btnQuickNote" title="随手便签（Ctrl+Shift+N）：任意界面记一句，团后一键归档为 日志 / 伏笔 / NPC" onclick="WB.openQuickNote()"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pen"></use></svg>便签</button>
-      <button class="ghost" id="btnBackup" title="立即备份"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg>备份</button>
-      <button class="ghost" id="btnFolder" title="打开数据文件夹"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-folder"></use></svg>文件夹</button>
+      <button class="ghost icon-btn" id="btnChatToggle" title="AI 对话抽屉（Ctrl+Shift+A）" aria-label="AI 对话抽屉"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg></button>
+      <button class="ghost icon-btn" id="btnSidebarToggle" title="折叠侧栏（Ctrl+B）" aria-label="折叠侧栏" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-collapse"></use></svg></button>
+      <!-- P0-3：窄窗（1000×680）下顶栏溢出，把「备份 / 文件夹」这类低频次要操作收进「⋯」 -->
+      <span class="more-anchor top-more">
+        <button class="ghost" id="btnTopMore" title="更多：备份 / 文件夹 / 设置与帮助" aria-haspopup="true" aria-expanded="false" onclick="WB.toggleTopMore()">⋯</button>
+        <div class="more-menu" id="topMoreMenu" hidden onclick="WB.closeTopMore()">
+          <button id="btnBackup" title="立即备份"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg>备份</button>
+          <button id="btnFolder" title="打开数据文件夹"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-folder"></use></svg>文件夹</button>
+          <div class="mm-sep"></div>
+          <button onclick="WB.go('settings')" title="偏好设置：外观 / 字段 / 快捷键"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg>偏好设置</button>
+          <button onclick="WB.go('datasteward')" title="数据管家：备份 / 快照 / 导入导出"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg>数据管家</button>
+          <button onclick="WB.go('aiconf')" title="AI 配置：接口与模型参数"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg>AI 配置</button>
+          <button onclick="WB.go('help')" title="帮助中心"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-help"></use></svg>帮助中心</button>
+          <button onclick="WB.go('changelog')" title="更新公告与检查更新"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-megaphone"></use></svg>更新公告</button>
+          <button onclick="WB.go('runlog')" title="运行记录"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clock"></use></svg>运行记录</button>
+        </div>
+      </span>
     </div>
     <div class="win-ctl" id="winCtl">
       <button class="wc" id="wcMin" title="最小化"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-min"></use></svg></button>
@@ -85,66 +100,58 @@
       <div class="gsearch" title="Ctrl+K 呼出命令面板">
         <span class="gf"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span><input id="glSearch" placeholder="全局搜索 (Ctrl+K)…" oninput="WB.globalSearch(this.value)">
       </div>
-      <!-- 总览：独立大板块 -->
-      <div class="sect">总 览</div>
-      <button data-view="dash" class="nav active"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-overview"></use></svg><span class="navt">总览看板</span></button>
+      <!-- P2 M1：一级导航收成 5 项（任务流），全量目录交给 Ctrl+K 命令面板与顶栏「⋯」 -->
+      <div class="pnav-list" id="primaryNav" role="tablist" aria-label="一级导航">
+        <button class="nav pnav" data-pnav="home" role="tab" title="总览：看板与今日待办"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-overview"></use></svg><span class="navt">总览</span></button>
+        <button class="nav pnav" data-pnav="prep" role="tab" title="备团与复盘：剧本原文 / AI 助手 / AI 人设 / 记录润色 / 统计分析"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-toolbox"></use></svg><span class="navt">备团与复盘</span></button>
+        <button class="nav pnav" data-pnav="play" role="tab" title="开团：开团台 / 临场战斗（F2）"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bolt"></use></svg><span class="navt">开团</span></button>
+        <button class="nav pnav" data-pnav="lib" role="tab" title="资料库：人物 / NPC / 怪物 / 地区 / 日志 / 规则 / 背景 / 标签 / 关系网 / 地图"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-book"></use></svg><span class="navt">资料库</span></button>
+        <button class="nav pnav" data-pnav="dice" role="tab" title="骰娘：连 QQ / 本地掷骰 / 骰娘工作台 / AI 开关与中枢 / 群聊行为 / 表情包"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-d20"></use></svg><span class="navt">骰娘</span></button>
+      </div>
       <div class="sep"></div>
-
-      <!-- 工作台功能 -->
-      <details class="snav" data-grp="work"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-toolbox"></use></svg><span class="navt">工作台功能</span></summary>
-        <button data-view="pcs" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-person"></use></svg><span class="navt">人物卡</span><span class="navc" data-nc="pcs"></span></button>
-        <button data-view="npcs" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-hood"></use></svg><span class="navt">NPC 图鉴</span><span class="navc" data-nc="npcs"></span></button>
-        <button data-view="regions" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-peaks"></use></svg><span class="navt">地区场景</span><span class="navc" data-nc="regions"></span></button>
-        <button data-view="logs" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-book"></use></svg><span class="navt">战役日志</span><span class="navc" data-nc="logs"></span></button>
-        <button data-view="mobs" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-skull"></use></svg><span class="navt">怪物图鉴</span><span class="navc" data-nc="mobs"></span></button>
-        <button data-view="rules" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-doc"></use></svg><span class="navt">规则速查</span><span class="navc" data-nc="rules"></span></button>
-        <button data-view="lore" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-castle"></use></svg><span class="navt">背景城设</span><span class="navc" data-nc="lore"></span></button>
-        <button data-view="relations" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-network"></use></svg><span class="navt">关系网</span></button>
-        <button data-view="tags" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-tag"></use></svg><span class="navt">标签</span></button>
-        <button data-view="maps" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"></use></svg><span class="navt">地图</span></button>
-        <button data-view="encounter" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bolt"></use></svg><span class="navt">临场战斗</span></button>
-        <button data-view="stats" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chart"></use></svg><span class="navt">统计分析</span></button>
-      </details>
-
-      <!-- 工作台 AI 功能 -->
-      <details class="snav" data-grp="workai"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sparkle"></use></svg><span class="navt">工作台 AI 功能</span></summary>
-        <button data-view="ai" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sparkle"></use></svg><span class="navt">AI 助手</span></button>
-        <button data-view="persona" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mask"></use></svg><span class="navt">AI 设定</span></button>
-        <button data-view="aiconf" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg><span class="navt">AI 配置</span></button>
-        <button data-view="polish" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pen"></use></svg><span class="navt">记录润色</span></button>
-        <button data-view="rawtext" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-lines"></use></svg><span class="navt">原始文本</span></button>
-      </details>
-
-      <!-- 骰娘功能 -->
-      <details class="snav" data-grp="dice"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-d20"></use></svg><span class="navt">骰娘功能</span></summary>
-        <button data-view="dicehost" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-link"></use></svg><span class="navt">连 QQ 骰娘</span></button>
-        <button data-view="dice" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-die"></use></svg><span class="navt">本地掷骰</span></button>
-        <button data-view="dicework" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-compass"></use></svg><span class="navt">骰娘工作台</span></button>
-      </details>
-
-      <!-- 骰娘 AI 设置 -->
-      <details class="snav" data-grp="diceai"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cpu"></use></svg><span class="navt">骰娘 AI 设置</span></summary>
-        <button data-view="diceai" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-toggle"></use></svg><span class="navt">AI 功能开关</span></button>
-        <button data-view="diceaihub" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cpu"></use></svg><span class="navt">AI 中枢（模型管理）</span></button>
-        <button data-view="diceaichat" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bubbles"></use></svg><span class="navt">群聊 AI 行为</span></button>
-        <button data-view="dicememe" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-picture"></use></svg><span class="navt">表情包库</span></button>
-      </details>
-
-      <!-- 设置 -->
-      <details class="snav" data-grp="sys"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg><span class="navt">设置</span></summary>
-        <button data-view="settings" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg><span class="navt">偏好设置</span></button>
-        <button data-view="datasteward" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-db"></use></svg><span class="navt">数据管家</span></button>
-        <button data-view="help" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-help"></use></svg><span class="navt">帮助中心</span></button>
-        <button data-view="changelog" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-megaphone"></use></svg><span class="navt">更新公告</span></button>
-        <button data-view="runlog" class="nav"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clock"></use></svg><span class="navt">运行记录</span></button>
-      </details>
-      <div class="sep"></div>
-      <button id="btnChatToggle" class="nav" title="展开/收起侧栏 AI 对话"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg><span class="navt">AI 对话</span></button>
-      <button id="btnSidebarToggle" class="nav" title="折叠/展开侧栏"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-collapse"></use></svg><span class="navt">折叠侧栏</span></button>
+      <button class="sidebar-foot" onclick="WB.openPalette()" title="全部页面与设置：顶栏「⋯」或 Ctrl+K 命令面板">全部页面 · Ctrl+K</button>
     </nav>
 
-    <!-- 主内容 -->
-    <main class="content" id="content"><div class="empty loading">加载中…</div></main>
+    <!-- 主内容：二级页签 + 内容区（页签随一级目的地切换） -->
+    <div class="mainwrap">
+      <div class="viewtabs" id="viewTabs" role="tablist" aria-label="二级页面"></div>
+      <!-- 二级页签源模板：按一级目的地分组，JS 只克隆对应组并切 active（视图 id 与旧侧栏完全一致） -->
+      <template id="viewTabsSrc">
+        <button class="vtab" data-grp="home" data-view="dash">看板</button>
+        <button class="vtab" data-grp="prep" data-view="rawtext">剧本原文</button>
+        <button class="vtab" data-grp="prep" data-view="ai">AI 助手</button>
+        <button class="vtab" data-grp="prep" data-view="persona">AI 人设</button>
+        <button class="vtab" data-grp="prep" data-view="polish">记录润色</button>
+        <button class="vtab" data-grp="prep" data-view="stats">统计分析</button>
+        <button class="vtab" data-grp="prep" data-view="scenes">分幕</button>
+        <button class="vtab" data-grp="play" data-view="gm">开团台</button>
+        <button class="vtab" data-grp="play" data-view="encounter">临场战斗</button>
+        <button class="vtab" data-grp="lib" data-view="pcs">人物<span class="navc" data-nc="pcs"></span></button>
+        <button class="vtab" data-grp="lib" data-view="npcs">NPC<span class="navc" data-nc="npcs"></span></button>
+        <button class="vtab" data-grp="lib" data-view="mobs">怪物<span class="navc" data-nc="mobs"></span></button>
+        <button class="vtab" data-grp="lib" data-view="regions">地区<span class="navc" data-nc="regions"></span></button>
+        <button class="vtab" data-grp="lib" data-view="logs">日志<span class="navc" data-nc="logs"></span></button>
+        <button class="vtab" data-grp="lib" data-view="rules">规则<span class="navc" data-nc="rules"></span></button>
+        <button class="vtab" data-grp="lib" data-view="lore">背景<span class="navc" data-nc="lore"></span></button>
+        <button class="vtab" data-grp="lib" data-view="tags">标签</button>
+        <button class="vtab" data-grp="lib" data-view="relations">关系网</button>
+        <button class="vtab" data-grp="lib" data-view="maps">地图</button>
+        <button class="vtab" data-grp="dice" data-view="dicehost">连 QQ</button>
+        <button class="vtab" data-grp="dice" data-view="dice">本地掷骰</button>
+        <button class="vtab" data-grp="dice" data-view="dicework">工作台</button>
+        <button class="vtab" data-grp="dice" data-view="diceai">AI 开关</button>
+        <button class="vtab" data-grp="dice" data-view="diceaihub">AI 中枢</button>
+        <button class="vtab" data-grp="dice" data-view="diceaichat">群聊行为</button>
+        <button class="vtab" data-grp="dice" data-view="dicememe">表情包</button>
+        <button class="vtab" data-grp="sys" data-view="settings">偏好设置</button>
+        <button class="vtab" data-grp="sys" data-view="datasteward">数据管家</button>
+        <button class="vtab" data-grp="sys" data-view="aiconf">AI 配置</button>
+        <button class="vtab" data-grp="sys" data-view="help">帮助中心</button>
+        <button class="vtab" data-grp="sys" data-view="changelog">更新公告</button>
+        <button class="vtab" data-grp="sys" data-view="runlog">运行记录</button>
+      </template>
+      <main class="content" id="content"><div class="empty loading">加载中…</div></main>
+    </div>
 
     <!-- 侧栏常驻 AI 对话抽屉 -->
     <aside class="chatdrawer" id="chatdrawer" hidden>
@@ -203,15 +210,10 @@
   <div class="modal" id="modalBox"></div>
 </div>
 
-<!-- 确认框 -->
-<div class="modal-mask" id="confirmMask" hidden>
-  <div class="modal small" id="confirmBox"></div>
-</div>
-
 <!-- Ctrl+K 命令面板 -->
 <div class="palette-mask" id="paletteMask" hidden>
   <div class="palette" id="paletteBox">
-    <div class="pal-input"><span class="pp"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span><input id="palIn" placeholder="输入要跳转的页面 / 资料…（↑↓ 选择 Enter 打开 Esc 关闭）"></div>
+    <div class="pal-input"><span class="pp"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span><input id="palIn" placeholder="页面 / 资料 / 动作…（Tab 切前缀 &gt; 动作 / 页面 @ 人物 # 标签 ? 设置；↑↓ 选择 Enter 打开 Esc 关闭）"></div>
     <div class="pal-list" id="palList"></div>
   </div>
 </div>
@@ -243,6 +245,18 @@
     </div>
     <div id="noteList" class="note-list"></div>
   </div>
+</div>
+
+<!-- 确认框（独立遮罩与内容盒：appConfirm 不再借用通用弹窗的 #modalMask/#modalBox，
+     确认层与打开它的普通弹窗互不覆盖、互不触发对方的取消回滚） -->
+<div class="modal-mask confirm-mask" id="confirmMask" hidden>
+  <div class="modal" id="confirmBox"></div>
+</div>
+
+<!-- 输入弹窗（P2-4：appPrompt 独立遮罩，与普通弹窗/确认框同构。
+     旧实现借用 #modalMask/#modalBox，取消时走 closeModal 会触发底层弹窗的 _modalCancel 回滚） -->
+<div class="modal-mask prompt-mask" id="promptMask" hidden>
+  <div class="modal" id="promptBox"></div>
 </div>
 
 <!-- 全局「AI 处理中」提示：任意界面调用 AI 时显示，提示勿重复点击 -->
