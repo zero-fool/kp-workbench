@@ -568,7 +568,11 @@
     const ms = String(type || '').indexOf('err') !== -1
       ? Math.min(8000, 5000 + Math.max(0, msg.length - 20) * 30)
       : Math.min(8000, 3200 + Math.max(0, msg.length - 24) * 40);
-    setTimeout(() => t.remove(), ms);
+    /* P6-2：停留结束后先播 140ms 出场再摘除（KPMotion 在 reduced-motion 下直接摘） */
+    setTimeout(() => {
+      if (window.KPMotion) window.KPMotion.exit(t, () => t.remove());
+      else t.remove();
+    }, ms);
     q('toasts').appendChild(t);
   }
   /* AI 错误降级：把底层错误映射成可读原因（附「去配置」直达）。eiAIErr(e) 返回 {msg, config:boolean} */
