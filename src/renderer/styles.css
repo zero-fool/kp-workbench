@@ -113,7 +113,7 @@
 /* P1-11：主题切换过渡——仅切换瞬间挂 class，让颜色/边框平滑渐变；类移除后零常驻 transition 开销。
    只约束颜色类属性，不碰 transform/opacity，避免干扰抽屉/弹窗等位移动画。 */
 html.theme-switching,
-html.theme-switching *{transition:background-color .22s ease,color .22s ease,border-color .22s ease,box-shadow .22s ease,fill .22s ease,stroke .22s ease!important}
+html.theme-switching *{transition:background-color var(--dur-base) var(--ease),color var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease),box-shadow var(--dur-base) var(--ease),fill var(--dur-base) var(--ease),stroke var(--dur-base) var(--ease)!important}
 
 *{box-sizing:border-box}
 /* 修复：弹窗/抽屉等元素用 hidden 隐藏时，必须真正不渲染，
@@ -165,7 +165,7 @@ select,textarea,input,button{font-family:inherit;font-size:13px;color:var(--ink)
 select,input,textarea{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;outline:none}
 select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 button{cursor:pointer;border:none;border-radius:8px;background:var(--accent);color:var(--bg);
-  padding:7px 13px;font-weight:600;transition:filter .2s,transform .15s,box-shadow .2s}
+  padding:7px 13px;font-weight:600;transition:filter var(--dur-base) var(--ease),transform var(--dur-fast) var(--ease),box-shadow var(--dur-base) var(--ease)}
 button:hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 30%,transparent)}
 button:active{transform:translateY(1px)}
 button.ghost{background:transparent;color:var(--ink-soft);border:1px solid var(--line)}
@@ -211,7 +211,7 @@ a.linkbtn:hover{color:var(--ink);border-color:var(--accent)}
 #archiveList,#backupList{width:100%}
 .nav{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;
   background:transparent;color:var(--ink-soft);text-align:left;font-weight:500;border:none;
-  font-size:13px;transition:background .15s,color .15s;position:relative}
+  font-size:13px;transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);position:relative}
 .nav .ic{width:18px;text-align:center;font-size:14px}
 .nav:hover{color:var(--ink);background:var(--panel)}
 .nav.active{background:linear-gradient(135deg,var(--panel2),var(--panel));color:var(--accent2);font-weight:700}
@@ -268,7 +268,7 @@ input.search{min-width:220px}
 .dash-stat .cap{font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:7px}
 .dash-stat .cap svg{width:15px;height:15px;flex:0 0 auto}
 .dash-stat .cap .ccore{width:8px;height:8px;border-radius:3px;flex:0 0 auto}
-.dash-stat.dash-click{cursor:pointer;transition:transform .16s,box-shadow .22s}
+.dash-stat.dash-click{cursor:pointer;transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-base) var(--ease)}
 .dash-stat.dash-click:hover{transform:translateY(-2px);box-shadow:0 14px 30px -14px rgba(0,0,0,.5)}
 .dash-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}
 .dash-legend .li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft)}
@@ -284,7 +284,7 @@ input.search{min-width:220px}
   font-weight:600;font-size:14px;color:var(--accent2);font-family:var(--serif);letter-spacing:.3px}
 .rcard>summary::-webkit-details-marker{display:none}
 .rcard>summary:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.rcard .rc-chev{flex:0 0 auto;font-size:11px;color:var(--ink-faint);transition:transform .18s}
+.rcard .rc-chev{flex:0 0 auto;font-size:11px;color:var(--ink-faint);transition:transform var(--dur-snap) var(--ease)}
 .rcard[open]>.rc-chev,.rcard[open]>summary>.rc-chev{transform:rotate(90deg)}
 .rcard .cnm{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rcard .rc-actions{flex:0 0 auto;display:inline-flex;gap:4px;align-items:center}
@@ -406,7 +406,7 @@ input.search{min-width:220px}
 .chatdrawer .chatinput button{padding:7px 10px;flex:0 0 auto;font-size:13px;min-height:38px}
 .chatdrawer .chatinput #drawerSend{align-self:stretch;display:flex;align-items:center;justify-content:center}
 /* AI 行为开关（AI 配置页） */
-.toggle-row{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s;user-select:none;display:flex;align-items:center;gap:8px}
+.toggle-row{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color var(--dur-fast) var(--ease);user-select:none;display:flex;align-items:center;gap:8px}
 .toggle-row:has(input:checked){background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border-color:var(--line2)}
 .toggle-row input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:0 0 auto;cursor:pointer;margin:0}
 .toggle-row>span{flex:1;min-width:0}
@@ -455,10 +455,9 @@ input.search{min-width:220px}
 /* toast：bottom 避开 32px 状态条，不压底部信息 */
 .toasts{position:fixed;right:16px;bottom:44px;display:flex;flex-direction:column;gap:8px;z-index:var(--z-toast)}
 .toast{padding:10px 14px;border-radius:10px;font-size:13px;background:var(--panel2);
-  border:1px solid var(--line);box-shadow:var(--shadow);animation:slidein .2s ease}
+  border:1px solid var(--line);box-shadow:var(--shadow)}
 .toast.ok{border-left:3px solid var(--ok)}
 .toast.err{border-left:3px solid var(--danger)}
-@keyframes slidein{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 
 /* ================= 全局「AI 处理中」提示 ================= */
 /* 任意界面发起 AI 请求时亮起；层级高于普通弹窗与 toast，保证在模态里也能看见 */
@@ -487,7 +486,7 @@ input.search{min-width:220px}
 .usage-chip b{font-size:18px;color:var(--accent2);font-weight:700}
 /* ===== U2-5 费用估算 + 预算告警 ===== */
 .ai-budget-bar{height:8px;border-radius:5px;background:var(--line);overflow:hidden}
-.ai-budget-fill{height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--ok);transition:transform .3s}
+.ai-budget-fill{height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--ok);transition:transform var(--dur-slow) var(--ease)}
 .ai-budget-fill.warn{background:var(--warn)}
 .ai-budget-fill.over{background:var(--danger)}
 .ai-budget-card{margin-bottom:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel2)}
@@ -579,8 +578,7 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 .script-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
 .script-meta-l{font-size:12px;color:var(--ink-faint);margin-right:2px}
 .script-scene{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;
-  padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow);animation:rawfade .5s ease both}
-@keyframes rawfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
 .scene-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .scene-no{font-size:13px;font-weight:700;color:var(--accent-ink-strong);background:color-mix(in srgb,var(--accent) 16%,transparent);
   padding:2px 9px;border-radius:99px}
@@ -602,7 +600,8 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 .script-list .dim{color:var(--ink-faint);list-style:none;margin-left:-18px}
 .scene-note{margin-top:10px;padding:8px 10px;background:color-mix(in srgb,var(--warn) 12%,transparent);
   border-left:3px solid var(--warn);border-radius:6px;color:var(--ink-soft);font-size:12.5px;line-height:1.6}
-@media (max-width:760px){.scene-cols{grid-template-columns:1fr}}.script-scene{animation:0}
+@media (max-width:760px){.scene-cols{grid-template-columns:1fr}}
+/* 分幕卡不做逐卡入场：一幕 6 张、重绘频繁，动画只会拖慢长文排版 */
 /* ===== 剧本进度（C1）：本场待办条 + 每幕进度胶囊 + 伏笔兑现 + 现场备注 ===== */
 .script-todo{background:color-mix(in srgb,var(--accent) 10%,var(--panel));
   border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:10px;padding:10px 12px;margin:0 0 12px}
@@ -651,7 +650,7 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 
 /* ========== 统计报表 ========== */
 .statcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:8px 0}
-.statcard{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;text-align:left;transition:transform .15s,box-shadow .15s}
+.statcard{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;text-align:left;transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease)}
 .statcard:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
 .statcard .stn{font-family:var(--serif);font-size:30px;font-weight:700;color:var(--accent-ink-strong)}
 .statcard .stl{font-size:12.5px;color:var(--ink-soft);margin-top:2px}
@@ -675,7 +674,7 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 .sidebar{width:204px;padding:14px 12px}
 /* 分组标题与子项统一为等高气泡；图标用固定尺寸盒子居中，避免 emoji / 符号高低不齐 */
 .nav{padding:10px 12px;border-radius:10px;min-height:40px;line-height:1.15;
-  transition:background .18s,color .18s,transform .12s,box-shadow .18s}
+  transition:background var(--dur-snap) var(--ease),color var(--dur-snap) var(--ease),transform var(--dur-fast) var(--ease),box-shadow var(--dur-snap) var(--ease)}
 .nav .ic{flex:0 0 18px;width:18px;height:18px;display:inline-flex;
   align-items:center;justify-content:center;font-size:14px;line-height:1}
 .nav .navt{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -695,17 +694,17 @@ pre.jsonview{background:var(--panel2);border:1px solid var(--line);border-radius
 .page-title .hint{opacity:1}
 
 /* 卡片：hover 微上浮 + 柔和边缘光 */
-.card{transition:transform .18s,box-shadow .22s,border-color .18s}
+.card{transition:transform var(--dur-snap) var(--ease),box-shadow var(--dur-base) var(--ease),border-color var(--dur-snap) var(--ease)}
 .card:hover{transform:translateY(-2px);box-shadow:0 14px 32px -14px rgba(0,0,0,.5);
   border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
-.tile{transition:transform .18s,box-shadow .22s}
+.tile{transition:transform var(--dur-snap) var(--ease),box-shadow var(--dur-base) var(--ease)}
 .tile:hover{transform:translateY(-2px);box-shadow:0 14px 30px -14px rgba(0,0,0,.5)}
 .setcard{border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
 
 /* 弹窗：更柔和展开动画 + 精致边框 */
+/* 入场动画统一由 v3 覆盖层（popIn）负责，旧层不再各写一份 */
 .modal{border-color:color-mix(in srgb,var(--accent) 30%,var(--line));
-  animation:modalIn .16s ease;box-shadow:0 24px 60px -16px rgba(0,0,0,.6)}
-@keyframes modalIn{from{transform:translateY(10px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+  box-shadow:0 24px 60px -16px rgba(0,0,0,.6)}
 .modal h3{letter-spacing:.4px}
 .modal .row label{letter-spacing:.2px;font-weight:600;color:var(--ink-soft)}
 
@@ -717,7 +716,7 @@ button.ghost{box-shadow:none}
 button.danger:hover{filter:brightness(1.05);box-shadow:0 4px 12px color-mix(in srgb,var(--danger) 30%,transparent)}
 
 /* 表单控件细线条 + 聚焦光环 */
-input,select,textarea{transition:border-color .15s,box-shadow .15s,background .15s}
+input,select,textarea{transition:border-color var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);
   box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent);background:var(--panel)}
 
@@ -773,7 +772,8 @@ textarea,input,select{max-width:100%}
 /* ========== 界面体验优化（v1.12.0） ========== */
 
 /* 侧栏折叠为图标态 */
-.sidebar{transition:width .18s ease}
+/* 唯一的布局属性过渡：收放侧栏是结构性变化，改 transform 会破坏栅格；单元素、180ms 上限 */
+.sidebar{transition:width var(--dur-snap) var(--ease)}
 .sidebar.collapsed{width:52px;padding:12px 8px}
 .sidebar.collapsed .navt,
 .sidebar.collapsed #glSearch,
@@ -865,7 +865,7 @@ button.ghost.small-secondary{opacity:.85}
 .rel-edge{stroke:color-mix(in srgb,var(--ink-soft) 55%,transparent);stroke-width:2;cursor:pointer}
 .rel-edge.sel{stroke:var(--accent);stroke-width:3}
 .rel-elabel{font-size:12px;fill:var(--ink-soft);paint-order:stroke;stroke:var(--bg2);stroke-width:3px;user-select:none;cursor:pointer}
-.rel-n-body{cursor:grab;transition:filter .12s}
+.rel-n-body{cursor:grab;transition:filter var(--dur-fast) var(--ease)}
 .rel-n-hit{cursor:grab;fill:transparent}
 .rel-nlabel{font-size:13px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--bg2);stroke-width:3px;user-select:none;cursor:pointer}
 .rel-nkind{font-size:11px;fill:var(--ink-faint);paint-order:stroke;stroke:var(--bg2);stroke-width:3px;user-select:none;pointer-events:none}
@@ -874,7 +874,7 @@ button.ghost.small-secondary{opacity:.85}
 
 /* 导出格式选择弹窗 */
 .export-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.export-fmt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;font-size:14px;color:var(--ink);transition:border-color .12s,background .12s}
+.export-fmt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;font-size:14px;color:var(--ink);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 .export-fmt .hint{color:var(--ink-faint);font-size:12px}
 .export-fmt:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
 
@@ -889,10 +889,10 @@ button.ghost.small-secondary{opacity:.85}
 /* ============ 排版优化（v2.3）：关系网 / 资料卡片 / 设置 ============ */
 /* 关系网：分组清晰、连线/标签易读、节点可辨识 */
 .rel-node{cursor:pointer}
-.rel-n-body{transition:filter .12s,stroke-width .12s;stroke:rgba(0,0,0,.4)}
+.rel-n-body{transition:filter var(--dur-fast) var(--ease),stroke-width var(--dur-fast) var(--ease);stroke:rgba(0,0,0,.4)}
 .rel-node:hover .rel-n-body{filter:brightness(1.15)}
 .rel-n-body.sel{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 70%,transparent))}
-.rel-edge{transition:stroke .12s,stroke-width .12s,opacity .12s}
+.rel-edge{transition:stroke var(--dur-fast) var(--ease),stroke-width var(--dur-fast) var(--ease),opacity var(--dur-fast) var(--ease)}
 .rel-edge:hover{stroke:var(--accent)}
 .rel-edge.sel{stroke:var(--accent2);stroke-width:2.6}
 .rel-marquee{fill:color-mix(in srgb,var(--accent) 12%,transparent);stroke:var(--accent);stroke-width:1.2;stroke-dasharray:5 4;pointer-events:none}
@@ -911,7 +911,7 @@ button.ghost.small-secondary{opacity:.85}
 
 /* 资料卡片（记录）网格：高度对齐、名条截断、字段可读、操作区统一 */
 .cardgrid{grid-auto-rows:1fr;align-items:stretch}
-.card{transition:border-color .15s,transform .12s;position:relative}
+.card{transition:border-color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease);position:relative}
 .card:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));transform:translateY(-1px)}
 .card .kv{margin-top:2px}
 .card .kv .row{line-height:1.6;margin:1px 0;overflow-wrap:anywhere;word-break:break-word}
@@ -934,7 +934,7 @@ button.ghost.small-secondary{opacity:.85}
 .setcard .toolbar .grow{flex:1}
 .setcard .hint{display:block;margin-top:2px}
 .settabs{position:sticky;top:0;z-index:var(--z-lift);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(4px);padding:6px 2px;margin:-6px -2px 8px;align-items:center}
-.settabs .stab{transition:background .12s,color .12s}
+.settabs .stab{transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
 .settabs .stab:hover{color:var(--ink);border-color:var(--accent)}
 .toggle-row .hint{color:var(--ink-faint);font-size:12px}
 .fieldrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -942,7 +942,7 @@ button.ghost.small-secondary{opacity:.85}
 
 /* ================= 地图（Canvas 画板 + 列表 + AI 设计） ================= */
 .map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:12px}
-.map-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;transition:transform .12s,box-shadow .12s}
+.map-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease)}
 .map-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
 .map-thumb{height:120px;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
 .map-thumb img{width:100%;height:100%;object-fit:cover;display:block}
@@ -990,7 +990,7 @@ button.ghost.small-secondary{opacity:.85}
 .batch-check input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
 .batchbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 11px;margin:8px 0;border:1px solid var(--accent);border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .favtiles{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}
-.favchip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line);border-radius:20px;cursor:pointer;font-size:13px;transition:all .15s}
+.favchip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line);border-radius:20px;cursor:pointer;font-size:13px;transition:border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 .favchip:hover{border-color:var(--accent);color:var(--accent-ink-strong)}
 .favchip .fc-x{opacity:.5;font-size:11px}
 .favchip .fc-x:hover{opacity:1;color:#e05d5d}
@@ -1107,7 +1107,7 @@ button.ghost.small-secondary{opacity:.85}
  * 导致星标点不到、手柄也常被压住。改为 flex 子项后天然不重叠，且与提示文案「左侧手柄」一致。 */
 .sort-handle{flex:0 0 auto;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;
   color:var(--ink-faint);cursor:grab;font-size:13px;background:color-mix(in srgb,var(--bg2) 60%,transparent);
-  margin-right:1px;opacity:.75;transition:opacity .12s;touch-action:none;user-select:none}
+  margin-right:1px;opacity:.75;transition:opacity var(--dur-fast) var(--ease);touch-action:none;user-select:none}
 .card.dragsortable:hover .sort-handle{opacity:1;color:var(--accent2);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .sort-handle:active{cursor:grabbing}
 
@@ -1168,7 +1168,7 @@ button.ghost.small-secondary{opacity:.85}
 .stat-kpi b{font-size:22px;color:var(--accent2);font-family:var(--font)}
 .stat-kpi span{font-size:12px;color:var(--ink-faint)}
 .stat-heat svg text{font-size:11px}
-.stat-heat svg rect{transition:opacity .15s}
+.stat-heat svg rect{transition:opacity var(--dur-fast) var(--ease)}
 .stat-heat svg rect:hover{opacity:.75}
 .stat-bars{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .stat-barrow{display:flex;align-items:center;gap:10px}
@@ -1490,8 +1490,15 @@ button.ghost.small-secondary{opacity:.85}
   --el-2:0 12px 28px -18px rgba(0,0,0,.34), 0 1px 2px rgba(0,0,0,.05);
   --el-3:0 28px 64px -32px rgba(0,0,0,.46), 0 1px 2px rgba(0,0,0,.05);
   --ease:cubic-bezier(.2,.8,.2,1);
+  /* 动效令牌（P6）：节奏统一到 6 档，按语义命名；--d1/--d2/--d3 保留为兼容别名。
+     press 按压即时 / fast 微交互 / snap 小浮层 / base 标准 / slow 强调 / emph 大幅强调 */
   --ease-out:cubic-bezier(.22,.61,.36,1);
-  --d1:.14s; --d2:.24s; --d3:.42s;
+  --ease-in:cubic-bezier(.4,0,1,1);
+  --dur-press:.08s; --dur-fast:.14s; --dur-snap:.18s;
+  --dur-base:.24s; --dur-slow:.34s; --dur-emph:.42s;
+  /* 列表级联步长：只在「进入视图」时使用，滚动/重绘不再逐行动画 */
+  --stagger:.012s;
+  --d1:var(--dur-fast); --d2:var(--dur-base); --d3:var(--dur-emph);
   --ring:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);
 }
 /* 用同特异性、更靠后的选择器把旧主题里「厚黑投影 / 2px 直角」统一收敛到新层级，
@@ -1561,7 +1568,7 @@ button{padding:8px 14px;border-radius:var(--r-sm);
              filter var(--d2) var(--ease),background-position .62s var(--ease)}
 button:hover{transform:translateY(-1px);box-shadow:var(--el-2);
   background-position:-40% 0;filter:none}
-button:active{transform:translateY(0) scale(.98);box-shadow:var(--el-1);transition-duration:.08s}
+button:active{transform:translateY(0) scale(.98);box-shadow:var(--el-1);transition-duration:var(--dur-press)}
 /* 无底色按钮（菜单项 / 抽屉按钮 / 附件删除）不要继承实心按钮的抬升与扫光 */
 .more-menu button,.ctx-menu button,.chatdrawer .chathead button,button.pend-x,
 .dash-today .mini-btn{box-shadow:none;background-image:none;transform:none;filter:none}
@@ -1633,7 +1640,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent),var(--el-1)}
 .nav.active .ic{color:var(--accent-ink-strong)}
 .nav.active::before{content:"";position:absolute;left:0;top:50%;width:3px;border-radius:0 3px 3px 0;
-  background:var(--accent);translate:0 -50%;animation:navIn .34s var(--ease) both}
+  background:var(--accent);translate:0 -50%;animation:navIn var(--dur-slow) var(--ease) both}
 @keyframes navIn{from{height:0;opacity:0}to{height:20px;opacity:1}}
 .navc{font-family:var(--mono);font-size:10px;line-height:16px;min-width:20px;padding:0 6px;
   border-radius:99px;border:1px solid var(--line);
@@ -1645,22 +1652,22 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
 .cab-list{background:color-mix(in srgb,var(--panel) 72%,var(--bg2));border:1px solid var(--line);
   border-radius:var(--r);box-shadow:var(--el-1);padding:8px}
 .cab-row{border:1px solid transparent;border-radius:var(--r-sm);background:transparent;
-  animation:rowIn .24s var(--ease) both;
+  animation:rowIn var(--dur-base) var(--ease) both;
   transition:background var(--d2) var(--ease),border-color var(--d2) var(--ease),
              transform var(--d2) var(--ease),box-shadow var(--d2) var(--ease)}
 @keyframes rowIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-.cab-list .cab-row:nth-child(2){animation-delay:.012s}
-.cab-list .cab-row:nth-child(3){animation-delay:.024s}
-.cab-list .cab-row:nth-child(4){animation-delay:.036s}
-.cab-list .cab-row:nth-child(5){animation-delay:.048s}
-.cab-list .cab-row:nth-child(6){animation-delay:.06s}
-.cab-list .cab-row:nth-child(n+7){animation-delay:.072s}
+.cab-list .cab-row:nth-child(2){animation-delay:var(--stagger)}
+.cab-list .cab-row:nth-child(3){animation-delay:calc(var(--stagger) * 2)}
+.cab-list .cab-row:nth-child(4){animation-delay:calc(var(--stagger) * 3)}
+.cab-list .cab-row:nth-child(5){animation-delay:calc(var(--stagger) * 4)}
+.cab-list .cab-row:nth-child(6){animation-delay:calc(var(--stagger) * 5)}
+.cab-list .cab-row:nth-child(n+7){animation-delay:calc(var(--stagger) * 6)}
 .cab-row:hover{background:var(--panel);border-color:var(--line);transform:translateY(-1px);box-shadow:var(--el-1)}
 .cab-row.on{background:color-mix(in srgb,var(--accent) 8%,var(--panel));
   border-color:color-mix(in srgb,var(--accent) 32%,transparent);box-shadow:var(--el-1)}
 .cab-row.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
   background:var(--accent);border-radius:var(--r-sm) 0 0 var(--r-sm);
-  animation:rowMark .3s var(--ease) both}
+  animation:rowMark var(--dur-slow) var(--ease) both}
 @keyframes rowMark{from{transform:scaleY(.2);opacity:0}to{transform:scaleY(1);opacity:1}}
 .cab-row .cr-nm{font-family:var(--serif);font-size:13.5px;font-weight:600;color:var(--ink)}
 .cab-row .cr-fav{transition:transform var(--d2) var(--ease)}
@@ -1669,7 +1676,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink-soft);padding:1px 7px}
 .cab-detail{border:1px solid var(--line);border-left:3px solid color-mix(in srgb,var(--accent) 48%,transparent);
   border-radius:var(--r);background:var(--panel);box-shadow:var(--el-1);
-  animation:detailIn .3s var(--ease) both}
+  animation:detailIn var(--dur-slow) var(--ease) both}
 @keyframes detailIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .cab-dhead{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
 .cab-dhead h2{font-family:var(--serif);font-size:22px;letter-spacing:.01em;color:var(--ink)}
@@ -1691,29 +1698,29 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   backdrop-filter:blur(6px) saturate(1.1);animation:fadeIn var(--d2) var(--ease) both}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-  box-shadow:var(--el-3);padding:22px;animation:popIn .24s var(--ease) both}
+  box-shadow:var(--el-3);padding:22px;animation:popIn var(--dur-base) var(--ease) both}
 @keyframes popIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
 .modal h3{font-family:var(--serif);font-size:18px;color:var(--ink);letter-spacing:.01em}
 .modal .row label{font-weight:600;color:var(--ink-soft);letter-spacing:.01em}
 .palette{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-  box-shadow:var(--el-3);animation:popIn .22s var(--ease) both}
+  box-shadow:var(--el-3);animation:popIn var(--dur-snap) var(--ease) both}
 .pal-input{border-bottom:1px solid var(--line)}
 .pal-item{border-radius:var(--r-sm);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
 .pal-item.sel{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--ink)}
 .more-menu,.ctx-menu{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);
-  box-shadow:var(--el-3);animation:popIn .18s var(--ease) both}
+  box-shadow:var(--el-3);animation:popIn var(--dur-snap) var(--ease) both}
 .more-menu button,.ctx-menu button{transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
 .more-menu button:hover,.ctx-menu button:hover{background:color-mix(in srgb,var(--accent) 11%,transparent)}
 .toast{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-sm);
-  box-shadow:var(--el-3);animation:toastIn .3s var(--ease) both}
+  box-shadow:var(--el-3);animation:toastIn var(--dur-base) var(--ease) both}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 .chatdrawer{border-left:1px solid var(--line);background:var(--panel);
-  animation:drawerIn .26s var(--ease) both}
+  animation:drawerIn var(--dur-slow) var(--ease) both}
 @keyframes drawerIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 /* busyIn：与 toastIn 同节奏，但终值保留 translateX(-50%) 居中——
    若复用 toastIn（to{transform:none}）会把 431 行的居中位移动画结束时清掉，整条右偏半屏 */
 .ai-busy{background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
-  border-radius:99px;box-shadow:var(--el-3);animation:busyIn .3s var(--ease) both}
+  border-radius:99px;box-shadow:var(--el-3);animation:busyIn var(--dur-base) var(--ease) both}
 @keyframes busyIn{from{opacity:0;transform:translate(-50%,12px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 
 /* ---- 9. 底部状态条：毛玻璃 + 呼吸状态灯 ---- */
@@ -1784,7 +1791,7 @@ svg.ic{
 .pal-input .pp .ic{width:18px;height:18px;stroke-width:1.6}
 /* 动效：悬停轻抬图标、选中态微放大；配合侧栏文字的位移动画 */
 .nav:hover .ic{transform:translateX(1px) scale(1.06)}
-.nav:active .ic{transform:scale(.94);transition-duration:.08s}
+.nav:active .ic{transform:scale(.94);transition-duration:var(--dur-press)}
 .nav.active .ic{transform:scale(1.08)}
 #winBar .top-actions button.ghost:hover .ic{transform:rotate(-8deg) scale(1.1)}
 .win-ctl .wc:hover .ic{transform:scale(1.12)}
@@ -1848,7 +1855,7 @@ button:hover>.ic{transform:translateY(-1px)}
 :root[data-theme="neon"] .empty.empty-illus .ei-img{
   opacity:.9;filter:saturate(.82) brightness(.92)}
 /* 页面入场：切换视图时内容整体轻微上浮淡入 */
-.content>.page-title,.content>section,.content>.cabwrap{animation:pageIn .28s var(--ease) both}
+.content>.page-title,.content>section,.content>.cabwrap{animation:pageIn var(--dur-base) var(--ease) both}
 @keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (max-width:900px){
   .dash-hero .dh-cap{max-width:88%}
@@ -2063,7 +2070,7 @@ h2>.helptip,h4>.helptip{width:15px;height:15px;font-size:10px}
   box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent)}
 
 /* 6) 设置/统计卡片补齐悬停反馈：与 card/tile/dash-stat 同级的微抬升语言 */
-.setcard{transition:border-color .18s var(--ease-out),box-shadow .18s var(--ease-out),transform .18s var(--ease-out)}
+.setcard{transition:border-color var(--dur-snap) var(--ease-out),box-shadow var(--dur-snap) var(--ease-out),transform var(--dur-snap) var(--ease-out)}
 .setcard:hover{border-color:color-mix(in srgb,var(--accent) 30%,var(--line));
   box-shadow:0 12px 28px -20px rgba(0,0,0,.45)}
 .setcard:has(button:focus-visible),.setcard:has(input:focus-visible){border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
