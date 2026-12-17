@@ -2498,7 +2498,9 @@
           const arr = Array.isArray(it[f.k]) ? it[f.k].slice() : tagsToArr(it[f.k]);
           const mapped = arr.map(x => targets.includes(String(x).trim()) ? n : x);
           const uniq = Array.from(new Set(mapped));
-          if (mapped.some(v => targets.includes(String(v)))) { it[f.k] = uniq; touched = true; }
+          /* 命中判定必须看「原数组」：mapped 里旧标签已被替换成新名，用 mapped 判会永远不命中，
+             导致重命名静默不落盘（P5 自检在 P4 基线上复现：卡片不变、toast 报 0 条）。 */
+          if (arr.some(x => targets.includes(String(x).trim()))) { it[f.k] = uniq; touched = true; }
         }
         if (touched) changed++;
       }
