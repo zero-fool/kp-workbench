@@ -1,26 +1,29 @@
 'use strict';
 /* P2-13 关系网视口虚拟化：只把当前视口（含缓冲 margin）内的节点/连线渲染进 SVG。
- * app.js 是浏览器脚本（window.WB），沿用 renderer-wiring 的源码文本审计风格做接线断言。 */
+ * 关系网是浏览器脚本（window.WB），沿用 renderer-wiring 的源码文本审计风格做接线断言。
+ * P5-8 起该视图整体位于 views/relations.js，故审计目标随之改为该文件。 */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const APP = path.join(__dirname, '../../src/renderer/app.js');
-const src = fs.readFileSync(APP, 'utf8');
+/* P5-8：关系网画布（视口虚拟化 / relPaint / relPaintView）已整体迁入 views/relations.js，
+ * 本组断言随之改读该文件——断言内容与判据一字未改，仅换抽取目标。 */
+const REL = path.join(__dirname, '../../src/renderer/views/relations.js');
+const relSrc = fs.readFileSync(REL, 'utf8');
 
 function sliceTo(from, to, fromMsg, toMsg) {
-  const i = src.indexOf(from);
+  const i = relSrc.indexOf(from);
   assert.ok(i >= 0, fromMsg);
-  const j = src.indexOf(to, i);
+  const j = relSrc.indexOf(to, i);
   assert.ok(j > i, toMsg);
-  return src.slice(i, j);
+  return relSrc.slice(i, j);
 }
 
 test('P2-13 视口虚拟化：常量与几何计算已定义', () => {
-  assert.match(src, /REL_VP_MARGIN/);                       // 视口外缓冲量
-  assert.match(src, /function relViewportRect\(\)/);        // 屏幕→世界坐标换算
-  assert.match(src, /function relVpNodeIds\(/);             // 视口内节点 id 集合
+  assert.match(relSrc, /REL_VP_MARGIN/);                       // 视口外缓冲量
+  assert.match(relSrc, /function relViewportRect\(\)/);        // 屏幕→世界坐标换算
+  assert.match(relSrc, /function relVpNodeIds\(/);             // 视口内节点 id 集合
 });
 
 test('P2-13 relPaint：只渲染视口内节点与两端都在视口内的连线', () => {
