@@ -1277,7 +1277,9 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
     return /function aiOpenUsagePanel/.test(src) ? true : '缺少 AI 用量面板';
   });
   check('T28 用量面板展示 token 与耗时统计', () => {
-    const fn = /function aiOpenUsagePanel[\s\S]*?\n  \}/.exec(src);
+    /* P5-12：aiOpenUsagePanel 已抽到 views/ai.js，断言目标随之改到模块内真实实现（同一正则、同一强度） */
+    const aiMod = fs.readFileSync(path.join(RENDERER_DIR, 'views', 'ai.js'), 'utf8');
+    const fn = /async function aiOpenUsagePanel[\s\S]*?\n  \}/.exec(aiMod);
     if (!fn) return 'aiOpenUsagePanel 未找到';
     return /totalTokens/.test(fn[0]) && /msSum|总耗时/.test(fn[0]) && /calls|次调用/.test(fn[0]) ? true : '用量面板缺 token/耗时/次数统计';
   });
