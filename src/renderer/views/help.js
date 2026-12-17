@@ -8,7 +8,7 @@
   window.KPViews = window.KPViews || {};
 
   window.KPViews.help = function (KP) {
-    const { esc, contentInner, APP_VERSION } = KP;
+    const { q, esc, contentInner, APP_VERSION, switchView } = KP;
 
 /* ========== 帮助中心 ========== */
 const HELP_CATS = [
@@ -162,6 +162,20 @@ const HELP_CATS = [
     contentInner(html);
   }
 
-    return { renderHelp, HELP_CATS };
+    /* 跳到帮助中心指定小节：切视图后滚动 + 短暂高亮，让用户一眼看到那一块。
+     * P5-13：随 HELP_CATS 一起放进本模块（原 app.js 闭包已无 HELP_CATS，严格模式下必抛 ReferenceError）。 */
+    function helpGo(catId) {
+      const id = HELP_CATS.some(c => c.id === catId) ? catId : 'start';
+      switchView('help');
+      requestAnimationFrame(() => {
+        const el = q('help-' + id);
+        if (!el) return;
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+        el.classList.add('help-flash');
+        setTimeout(() => el.classList.remove('help-flash'), 1600);
+      });
+    }
+
+    return { renderHelp, helpGo, HELP_CATS };
   };
 })();
