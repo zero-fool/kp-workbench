@@ -5,6 +5,17 @@
    * 以「window.WB.xxx = function」方式挂载，若不预先建空对象会在加载期抛 TypeError 导致
    * 整页卡在「加载中…」且所有按钮失效。详见 7539 行的 Object.assign 合并。 */
   window.WB = window.WB || {};
+  /* P6-3：动效运行时（core/motion.js 先于本文件加载）。缺失时退化为「立即显隐」，
+     保证非 Electron 预览或旧产物下不因动效层缺失而卡住。 */
+  const KPM = window.KPMotion || {
+    open: (el) => { if (el) el.hidden = false; return el; },
+    close: (el) => { if (el) el.hidden = true; return true; },
+    isOpen: (el) => !!(el && !el.hidden),
+    closing: () => false,
+    exit: (el, done) => { if (done) done(); },
+    reduce: () => false,
+    D: { press: 80, fast: 140, snap: 180, base: 240, slow: 340, emph: 420 }
+  };
   const q = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   /* 用于「内联 onclick 的 JS 字符串参数」，防止 esc() 的 `&#39;` 被浏览器先解引用成 `'` 再闭合 JS 字符串造成注入。
@@ -702,7 +713,7 @@
   }
   /* 浮层（弹窗/确认框/命令面板/全局搜索/新手引导）打开时不响应单键跳转，避免误切背后视图 */
   function anyOverlayOpen() {
-    return ['modalMask', 'promptMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => { const el = q(id); return el && !el.hidden; });
+    return ['modalMask', 'promptMask', 'confirmMask', 'paletteMask', 'gSearchMask', 'onboardMask', 'noteMask'].some(id => KPM.isOpen(q(id)));
   }
   /* 快捷键列表（视图实现已抽出到 views/dash.js，此处保留薄代理桩） */
   function paintShortcuts() {
@@ -720,11 +731,11 @@
   }
   function openQuickNote() {
     const m = q('noteMask'); if (!m) return;
-    m.hidden = false;
+    KPM.open(m);
     paintQuickNotes();
     const inp = q('noteInput'); if (inp) inp.focus();
   }
-  function closeQuickNote() { const m = q('noteMask'); if (m) m.hidden = true; }
+  function closeQuickNote() { KPM.close(q('noteMask')); }
   function quickNoteAdd() {
     const inp = q('noteInput'); const text = String((inp && inp.value) || '').trim();
     if (!text) { toast('先写点什么再记下', 'err'); return; }
@@ -2779,8 +2790,8 @@
   /* ========== 侧栏常驻 AI 对话抽屉 ========== */
   function openChat(force) {
     const d = q('chatdrawer');
-    const show = (typeof force === 'boolean') ? force : d.hidden;
-    d.hidden = !show;
+    const show = (typeof force === 'boolean') ? force : !KPM.isOpen(d);
+    if (show) KPM.open(d); else KPM.close(d);
     if (show) { S.settings.chatOpen = true; if (q('drawerIn')) q('drawerIn').focus(); }
     else S.settings.chatOpen = false;
     if (CH.length !== _paintedLen) refreshChat(); // 内容没变只切换显隐/人设，跳过无意义重建
@@ -3365,7 +3376,7 @@
       <div style="white-space:pre-wrap">${splitHighlightSeg(seg.text, names) || '<span class="hint">（空段）</span>'}</div>`;
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  function splitPeekClose() { const box = q('splitPeek'); if (box) box.hidden = true; }
+  function splitPeekClose() { KPM.close(q('splitPeek')); }
   /* U5-5 一键改归属：把预览条目从一类移到另一类（如 AI 误判 NPC → 地区），就地重绘预览 */
   function splitMoveTo(fromKind, idx, toKind) {
     const r = S.scriptPreview;
@@ -4494,7 +4505,7 @@
   }
   let _modalCancel = null; /* 当前弹窗的「取消」回调（供“先写入再确认”的弹窗回滚用） */
   function closeModal() {
-    q('modalMask').hidden = true;
+    KPM.close(q('modalMask'));
     if (typeof _modalCancel === 'function') { const f = _modalCancel; _modalCancel = null; try { f(); } catch (_) { /* 回滚失败不影响关闭 */ } }
   }
   /* ================= UI 审计整改（P1-1 / P1-3 / P2-1） =================
@@ -4539,7 +4550,7 @@
   const FOCUSABLE_SEL = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   let _dlgRestore = null;
   function dialogMasksVisible() {
-    return DIALOG_MASK_IDS.map((id) => q(id)).filter((el) => el && !el.hidden);
+    return DIALOG_MASK_IDS.map((id) => q(id)).filter((el) => KPM.isOpen(el));
   }
   function trapDialogTab(e) {
     const masks = dialogMasksVisible();
@@ -4603,11 +4614,11 @@
       <div class="row full"><input id="appPromptVal" type="${o.inputType || 'text'}" value="${esc(o.value || '')}" placeholder="${esc(o.placeholder || '')}" style="font-size:15px"></div>
       <div class="foot"><button class="ghost" id="appPromptCancel">${esc(o.cancelText || '取消')}</button>
       <button id="appPromptOk">${esc(o.okText || '确定')}</button></div>`;
-    mask.hidden = false;
+    KPM.open(mask);
     const inp = q('appPromptVal'), okBtn = q('appPromptOk'), cBtn = q('appPromptCancel');
     if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 40);
     /* 只关输入层，不调用 closeModal：底层普通弹窗保持原样，_modalCancel 不因本次取消被触发 */
-    const done = (v) => { const cb = _appPromptCb; _appPromptCb = null; mask.hidden = true; if (cb) cb(v); };
+    const done = (v) => { const cb = _appPromptCb; _appPromptCb = null; KPM.close(mask); if (cb) cb(v); };
     if (okBtn) okBtn.addEventListener('click', () => done(inp ? inp.value : ''));
     if (cBtn) cBtn.addEventListener('click', () => done(null));
     if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(inp.value); } });
@@ -4620,8 +4631,7 @@
    * 拆开后：确认层与普通弹窗各关各的，谁打开谁负责，互不牵连。 */
   let _appConfirmResolve = null;
   function closeConfirm(v) {
-    const mask = q('confirmMask');
-    if (mask) mask.hidden = true;
+    KPM.close(q('confirmMask'));
     const r = _appConfirmResolve; _appConfirmResolve = null;
     if (typeof r === 'function') r(!!v);
   }
@@ -4636,7 +4646,7 @@
         <div class="note" style="margin-bottom:8px;white-space:pre-wrap">${esc(text || '')}</div>
         <div class="foot"><button class="ghost" id="appConfirmNo">取消</button>
         <button class="danger" id="appConfirmYes">确定</button></div>`;
-      mask.hidden = false;
+      KPM.open(mask);
       const yes = q('appConfirmYes'), no = q('appConfirmNo');
       const done = (v) => closeConfirm(v);
       if (yes) yes.addEventListener('click', () => done(true));
@@ -4712,7 +4722,7 @@
     const m = q('gSearchMask'); const input = q('gSearchIn');
     m.hidden = false; _gIdx = 0; input.value = ''; input.focus(); _gPaint('');
   }
-  function closeGlobalSearch() { q('gSearchMask').hidden = true; }
+  function closeGlobalSearch() { KPM.close(q('gSearchMask')); }
   /* D4 全局搜索索引：把「小写化 + 拼接 + 命中扫描」的代价从「每次击键」摊薄到「数据变更」。
    * 复用 _xref.gen 作为失效代数：persist()(本地改动)与 reloadAll()(换档案/回滚/载入)都会自增，
    * 索引以此懒重建，保证与界面数据一致。搜索命中时不再逐实体拼串/反复下整篇原文。 */
@@ -4802,7 +4812,7 @@
     const onb = q('onbAgain'); const noMore = onb && onb.checked;
     if ((again || noMore)) { S.settings.onboarded = true; S.settings.onboardStep = 1; }
     else { S.settings.onboarded = false; S.settings.onboardStep = undefined; }
-    closeModal(); q('onboardMask').hidden = true; persist();
+    closeModal(); KPM.close(q('onboardMask')); persist();
     if (again) switchView('dash');
   }
 
@@ -6548,37 +6558,37 @@
   function toggleMoreMenu() {
     if (!S.settings) S.settings = {};
     const m = q('tbMoreMenu'); if (!m) return;
-    const open = m.hidden !== true;
+    const open = KPM.isOpen(m);
     closeAllMenus();
-    if (!open) m.hidden = false;
+    if (!open) KPM.open(m);
   }
   /* P0-3：顶栏「⋯」次要操作菜单（备份 / 打开数据文件夹） */
   function toggleTopMore() {
     const m = q('topMoreMenu'); if (!m) return;
-    const open = m.hidden !== true;
+    const open = KPM.isOpen(m);
     closeAllMenus();
     if (!open) {
-      m.hidden = false;
+      KPM.open(m);
       const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'true');
     }
   }
   function closeTopMore() {
-    const m = q('topMoreMenu'); if (m) m.hidden = true;
+    KPM.close(q('topMoreMenu'));
     const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'false');
   }
   function closeAllMenus() {
     const mm = (S._moreEls || []);
-    for (const el of mm) if (el) el.hidden = true;
-    const tbm = q('tbMoreMenu'); if (tbm) tbm.hidden = true;
+    for (const el of mm) if (el) KPM.close(el);
+    KPM.close(q('tbMoreMenu'));
     const gfd = q('gmFavDrawer'); if (gfd) {
-      gfd.hidden = true;
+      KPM.close(gfd);
       const gb = q('gmMoreBtn'); if (gb) gb.setAttribute('aria-expanded', 'false');
     }
     const tpm = q('topMoreMenu'); if (tpm) {
-      tpm.hidden = true;
+      KPM.close(tpm);
       const b = q('btnTopMore'); if (b) b.setAttribute('aria-expanded', 'false');
     }
-    const ctx = q('ctxMenu'); if (ctx) ctx.hidden = true;
+    KPM.close(q('ctxMenu'));
   }
 
   /* A2：两档密度切换 */
@@ -7076,12 +7086,12 @@
       if (e.key === 'Escape') {
         /* P0-1/P1-1/P2-4：严格按「最上层」顺序关闭。确认框与输入框已是独立遮罩，先按层结算
          * （Promise 必须兑现，否则调用方永久挂起），且不再触碰普通弹窗的遮罩与 _modalCancel。 */
-        if (!q('confirmMask').hidden) { closeConfirm(false); return; }
-        if (!q('promptMask').hidden) { closePrompt(); return; }
-        if (!q('noteMask').hidden) { closeQuickNote(); return; }
-        if (!q('gSearchMask').hidden) { closeGlobalSearch(); return; }
-        if (!q('paletteMask').hidden) { closePalette(); return; }
-        if (!q('modalMask').hidden) { closeModal(); return; }
+        if (KPM.isOpen(q('confirmMask'))) { closeConfirm(false); return; }
+        if (KPM.isOpen(q('promptMask'))) { closePrompt(); return; }
+        if (KPM.isOpen(q('noteMask'))) { closeQuickNote(); return; }
+        if (KPM.isOpen(q('gSearchMask'))) { closeGlobalSearch(); return; }
+        if (KPM.isOpen(q('paletteMask'))) { closePalette(); return; }
+        if (KPM.isOpen(q('modalMask'))) { closeModal(); return; }
       }
       for (const a of SHORTCUT_ACTIONS) {
         if (inField && !a.allowInField) continue;

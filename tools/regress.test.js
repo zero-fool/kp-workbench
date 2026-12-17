@@ -1876,7 +1876,8 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
   check('U0-3 快捷键与关闭：Ctrl+Shift+N 打开 / Ctrl+Enter 记下 / Esc 关闭', () => {
     return /id: 'quickNote',[\s\S]{0,120}def: 'Ctrl\+Shift\+N'/.test(src)
       && /e\.key === 'Enter' && \(e\.ctrlKey \|\| e\.metaKey\)/.test(src)
-      && /!q\('noteMask'\)\.hidden\) \{ closeQuickNote\(\); return; \}/.test(src) ? true : '便签快捷键/关闭逻辑缺失';
+      /* P6-3：Esc 关闭判定改用 KPM.isOpen（关闭中的遮罩视为已关），断言目标随之平移，强度不变 */
+      && /KPM\.isOpen\(q\('noteMask'\)\)\) \{ closeQuickNote\(\); return; \}/.test(src) ? true : '便签快捷键/关闭逻辑缺失';
   });
   check('U0-3 挂载与样式：WB 便签函数 + .note-row/.note-empty 样式', () => {
     return /openQuickNote, closeQuickNote, quickNoteAdd, quickNoteDel, quickNoteArchive, quickNoteArchiveAll/.test(src)

@@ -206,7 +206,8 @@
     else if (it.kind === 'search') { KP.set('globalQuery', kw); KP.set('gType', 'all'); switchView('search'); }
     else if (it.kind === 'ent') goToEntity(it.k, it.id);
   }
-  function closePalette() { q('paletteMask').hidden = true; }
+  /* P6-3：关闭统一走动效运行时（逻辑立即生效，视觉 140ms 出场后再 hidden） */
+  function closePalette() { const K = window.KPMotion; const m = q('paletteMask'); if (K) K.close(m); else if (m) m.hidden = true; }
   /* 命令面板的 DOM 接线（输入 / 键盘 / 点击 / 遮罩关闭）：水合后由 app.js 调用一次 */
   function bindPaletteDom() {
     const palIn = q('palIn'), palList = q('palList'), palMask = q('paletteMask');

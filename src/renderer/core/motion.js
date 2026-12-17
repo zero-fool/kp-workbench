@@ -79,5 +79,21 @@
   /* 真正「开着」＝可见且不在出场中；Esc 层级、焦点圈闭、回焦判定都用它 */
   function isOpen(el) { return !!(el && !el.hidden && !closing(el)); }
 
+  /* 关闭中又被打开（`hidden=false` 由各调用方直接写）：撤销待卸除，避免「关了又消失」。
+   * 用一处属性观察覆盖全部打开点，调用方不必逐个改成 open()。 */
+  if (typeof MutationObserver === 'function') {
+    const obs = new MutationObserver((muts) => {
+      for (const m of muts) {
+        const el = m.target;
+        if (el && el.hidden === false && el.classList && el.classList.contains('is-closing')) {
+          cancelPending(el);
+          el.classList.remove('is-closing');
+        }
+      }
+    });
+    const boot = () => obs.observe(document.documentElement, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    if (document.documentElement) boot(); else document.addEventListener('DOMContentLoaded', boot, { once: true });
+  }
+
   window.KPMotion = { D, reduce, open, close, exit, closing, isOpen, version: 1 };
 })();

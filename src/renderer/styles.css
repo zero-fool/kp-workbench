@@ -2217,3 +2217,14 @@ summary.dsec{min-height:24px}
 @keyframes panelOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(6px) scale(.992)}}
 @keyframes drawerOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(12px)}}
 .toast.is-closing{animation:toastOut var(--dur-fast) var(--ease-in) both;pointer-events:none}
+
+/* ---- 13.3 浮层 / 菜单 / 抽屉出场（KPMotion.close 挂 .is-closing，140ms 后卸载） ----
+   逻辑关闭（Promise / Esc / 焦点 / 回滚）仍在同一帧完成，这里只负责「最后一眼」。 */
+.is-closing{pointer-events:none!important}
+.modal-mask.is-closing,.palette-mask.is-closing{animation:overlayOut var(--dur-fast) var(--ease-in) both}
+.modal-mask.is-closing>.modal,.palette-mask.is-closing>.palette{animation:panelOut var(--dur-fast) var(--ease-in) both}
+.more-menu.is-closing,.ctx-menu.is-closing,.cab-detail.is-closing{animation:panelOut var(--dur-fast) var(--ease-in) both}
+.chatdrawer.is-closing{animation:drawerOut var(--dur-fast) var(--ease-in) both}
+/* 其余元素（分段预览 / AI 处理条等）统一淡出，避免「加了类却原地停 140ms」 */
+.is-closing:not(.toast):not(.modal-mask):not(.palette-mask):not(.more-menu):not(.ctx-menu):not(.chatdrawer){
+  animation:overlayOut var(--dur-fast) var(--ease-in) both}
