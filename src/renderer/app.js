@@ -27,8 +27,18 @@
   const KINDS = ['pcs', 'npcs', 'regions', 'logs', 'mobs', 'rules', 'lore'];
   const TPL_KINDS = ['pcs', 'npcs', 'mobs']; // 仅「卡片类」实体支持切换模板（模板改变显示字段集）
   const THEMES = [['ember', '残火纪·暗黑'], ['parchment', '现代卷宗'], ['lite', '极简浅色'], ['neon', '赛博霓虹'], ['dusk', '暮光护眼']];
-  const APP_VERSION = '3.4.4';
+  const APP_VERSION = '3.5.0';
   const CHANGELOG = [
+    { version: '3.5.0', date: '2026-12-17', type: '正式版·发布线整合：导航重构 + 动效体系 + 数据安全 + 发送结算', items: [
+      '导航重构（32→5）：32 个页面收进「总览 / 备团与复盘 / 开团 / 资料库 / 骰娘」5 个一级目的地 + 二级页签，设置、数据管家、AI 接口、帮助、更新公告、运行记录并入「全部页面」（顶栏 ⋯ 或 Ctrl+K 命令面板，支持前缀过滤与 ? 分组）；开团台改 2×2 网格、当前幕精简、收藏收进 ⋯ 抽屉；新增只读「分幕」页；开团模式下从侧栏跳任意视图自动退出全屏。',
+      '大列表性能：档案柜虚拟滚动（>150 条首屏 60 / DOM ≤80 行）、资料库卡片网格增量渲染（>300 张首屏 120 + 触底再 120）、分幕列表与运行记录与全局搜索窗口化分页，超大列表不再一次性建满 DOM。',
+      '动效与可访问性：动效令牌 6 档统一 50 处字面量、浮层进出场（六类遮罩 / 抽屉 / 菜单）与微交互（按压反馈 / toast）统一且可中断、reduced-motion 全覆盖；五套主题小号文字对比度提到 7:1；可点目标命中区补到 24px；密度 auto（≤1100px 自动紧凑间距，不改字号）。',
+      '交互修复：Esc 关闭最上层弹窗并结算 appConfirm（不再悬挂）、确认框与输入框独立遮罩（取消不再回滚底层弹窗）、地图二次打开尺寸错成 300×150、标签重命名命中判定错误导致静默不落盘、设置视图 renderSettings 引用未声明 html、视图内搜索词按类型分别记忆、1000×680 顶栏单行省略与次要操作进 ⋯。',
+      '骰娘排队发送不再丢回复（WP-01）：send-gate 在会话间隔 / 全局窗口排队时用 unref 定时器安排唤醒，闸成为进程唯一待办时事件循环直接清空，队列中每条 send 的 Promise 永不结算（表现为 11 条用例 cancelled、npm test 退出码 1）。现唤醒定时器保持引用，生命周期由 pump 排空与 maxQueueWaitMs 上界收敛；节流 / 窗口 / 队列 / 退避语义不变。',
+      'DataStore 安全加固（WP-02）：分片读失败不再静默降级为空数据；备份与快照改原子写 + 多份回退 + 损坏副本去重；恢复路径强制写入校验、隔离错误跨重启持久、_meta 纳入写前预检并校验 version 类型、恢复临时文件统一改名清理、外置底图随恢复带回。',
+      '仓库卫生（WP-03）：运行期 data/、.uploads/ 与自有模组派生文档移出版本库并补 .gitignore（本地文件保留，不做业务改动）。',
+      '验证：npm test 616 项全绿（0 failed / 0 cancelled / 退出码 0）、回归 406 项 GREEN · 0 RED、npm run verify 四项审计通过、骰娘全指令回归 30/30、32 视图导航等价检查 66/66。',
+    ]},
     { version: '3.4.4', date: '2026-10-26', type: '补丁版·实测修复：QQ 注销越界与退出卡死', items: [
       '实测报错修复：退出/切换登录配置时出现「主进程未处理的 Promise 拒绝 RangeError: ERR_BUFFER_OUT_OF_BOUNDS」——从未登录成功时 sig.d2key 为空，旧实现无条件调 icqq logout → register(true) → buildLoginPacket → tea.encrypt 拿空密钥 readUInt32BE 越界；且 icqq register 用 new Promise(async) 反模式，内部异常既不能 reject 外层、re_register 裸调用的 rejection 也无人接，外层 await 永久挂起表现为退出卡住。',
       '新增 safeQuit 安全退出收口：无有效 d2key（从未登录成功）只 terminate 断连、不发注销包（注销包必须用登录服务端下发的 16 字节密钥）；已登录走 logout(false) 但加 5 秒超时兜底，超时补断连，迟到的 rejection 统一吞掉不再外泄为主进程未处理拒绝；适配器 logout 与「配置变更重建客户端」两条路径全部改经 safeQuit。',
