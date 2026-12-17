@@ -804,14 +804,15 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
     if (!/setPointerCapture/.test(b[0])) return 'bindDashDrag 未捕获指针';
     return true;
   });
-  /* 4) 按下即 preventDefault 会吞掉卡内交互控件，必须先排除 */
-  check('T15 拖拽起始排除卡内交互控件（按钮/输入/星标/引用徽标）', () => {
+  /* 4) 按下即 preventDefault 会吞掉卡内交互控件，必须先排除；拖拽手柄本身必须能起拖（P4-3 修正） */
+  check('T15 拖拽起始排除卡内交互控件（按钮/输入/星标/引用徽标），手柄可起拖', () => {
     const fn = /function bindCardDrag\(\)[\s\S]*?\n  \}/.exec(src);
     if (!fn) return 'bindCardDrag 未找到';
     const body = fn[0];
-    const guard = /closest\('button,input,select,textarea,a,label,\.fav-btn,\.xref-badge,\.sort-handle'\)/.test(body);
+    const guard = /closest\('button,input,select,textarea,a,label,\.fav-btn,\.xref-badge'\)/.test(body);
     const order = body.indexOf('button,input') < body.indexOf('e.preventDefault()');
-    return (guard && order) ? true : '交互控件未被排除或排除晚于 preventDefault';
+    const handleFree = !/\.sort-handle'\)/.test(body);   // 手柄不在排除项里，按手柄才能起拖
+    return (guard && order && handleFree) ? true : '交互控件未被排除 / 排除晚于 preventDefault / 手柄被误排除';
   });
   /* 5) 手柄不得绝对定位在卡片右上角——那里是收藏星标(.fav-btn)的位置，会互相遮挡 */
   check('T15 拖拽手柄随名字流式排布，不再绝对定位压住收藏星标', () => {
@@ -1391,10 +1392,10 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
   });
 
   console.log('\n[P6-A2] 数据视图分帧渲染：超大列表分批 rAF 追加，避免整串阻塞');
-  check('P6 renderDataView 抽取单卡渲染（cardHTML）+ 分帧（CHUNK/rAF）', () => {
-    if (!/const CHUNK\s*=\s*500/.test(src)) return '缺少分帧阈值 CHUNK';
+  check('P6 renderDataView 抽取单卡渲染（cardHTML）+ 分帧（P4-3：首屏 120 / 阈值 300 / 每帧 30）', () => {
+    if (!/const GRID_STEP = 120, GRID_THRESHOLD = 300, GRID_BATCH = 30/.test(src)) return '缺少分页/分帧常量';
     if (!/const cardHTML\s*=\s*\(it\)\s*=>/.test(src)) return '未抽取 cardHTML';
-    return /requestAnimationFrame\(rstep\)/.test(src) && /insertAdjacentHTML/.test(src) ? true : '缺少 rAF 分批渲染';
+    return /requestAnimationFrame\(tick\)/.test(src) && /insertAdjacentHTML/.test(src) ? true : '缺少 rAF 分批渲染';
   });
 
   console.log('\n[P6-B2] 崩溃会话心跳：运行落在线标记，正常退出清除，异常启动提示恢复');
@@ -1565,12 +1566,12 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
     return true;
   });
   console.log('\n[P6-D3] 超大列表窗口化渲染：首屏分帧 + 滚动增量加载，避免一次性挂载数千节点');
-  check('P6 渲染层 renderDataView 窗口化渲染（CHUNK/WINDOW 分帧 + rstep）', () => {
-    if (!/const CHUNK = /.test(src) || !/const WINDOW = /.test(src)) return '缺少 CHUNK/WINDOW 常量';
-    return /function rstep\(\)/.test(src) && /requestAnimationFrame\(rstep\)/.test(src) ? true : '分帧渲染缺失';
+  check('P6 渲染层 renderDataView 分页渲染（P4-3：GRID_STEP/GRID_THRESHOLD + 分帧泵）', () => {
+    if (!/const GRID_STEP = 120, GRID_THRESHOLD = 300, GRID_BATCH = 30/.test(src)) return '缺少分页/分帧常量';
+    return /const pump = \(\) =>/.test(src) && /requestAnimationFrame\(tick\)/.test(src) ? true : '分帧泵缺失';
   });
-  check('P6 渲染层滚动增量加载（bindWindowScroll + insertAdjacentHTML 按需追加）', () => {
-    if (!/function bindWindowScroll\(\)/.test(src)) return '缺少 bindWindowScroll';
+  check('P6 渲染层滚动增量加载（触底再 120 + insertAdjacentHTML 按需追加）', () => {
+    if (!/const next = \(\) =>/.test(src) || !/pending = Math\.min\(GRID_STEP, LEN - i\)/.test(src)) return '缺少触底追加逻辑';
     return /getBoundingClientRect\(\)/.test(src) && /insertAdjacentHTML\('beforeend'/.test(src) ? true : '滚动触发追加缺失';
   });
 

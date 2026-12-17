@@ -2410,6 +2410,7 @@
     }
     else {
       /* 单卡渲染（数据视图内联）：逻辑与原循环体完全一致，供普通/分帧两条路径共用。 */
+      let lazyXref = list.length > 300;   // 大列表：引用徽标改占位 + 帧内补填（见 fillXrefSlots）
       const cardHTML = (it) => {
         const { rows, selVals } = entityRows(kind, it);
         const name = it.name || '未命名';
@@ -2438,7 +2439,7 @@
           <div class="cname">
             ${batchMode ? `<label class="batch-check"><input type="checkbox" data-batch="${esc(it.id)}"${selChecked} onchange="WB.toggleSel('${kind}','${it.id}',this.checked)"></label>` : ''}
             ${isCustomSort ? `<span class="sort-handle" title="按住拖动可排序">⠿</span>` : ''}
-            <span class="cnm">${esc(name)}</span>${tplTag}${it.source ? '<span class="ctag">' + esc(it.source) + '</span>' : ''}${xrefBadgeHTML(name, kind, it.id)}
+            <span class="cnm">${esc(name)}</span>${tplTag}${it.source ? '<span class="ctag">' + esc(it.source) + '</span>' : ''}${lazyXref ? xrefSlotHTML(kind, it.id) : xrefBadgeHTML(name, kind, it.id)}
             <span class="fav-btn" onclick="WB.toggleFav('${kind}','${it.id}')" tabindex="0" role="button" title="收藏/取消收藏">${favStar}</span>
           </div>
           ${selVals ? `<div class="tags">${selVals}</div>` : ''}
@@ -2452,56 +2453,53 @@
       };
       html += `<div class="cardgrid${isRuled ? ' rcards' : ''}" id="cardgrid">`;
       const LEN = list.length;
-      const CHUNK = 500;                          // 单批量渲染张数
-      const WINDOW = 600;                         // 窗口化首屏/阈值：首屏渲染上限，越界后再按需追加
-      if (LEN <= CHUNK) {
+      /* P4-3 增量渲染：>300 张改「首屏 120 + 触底再 120」；≤300 一次性拼接，行为与旧版一致。
+       * 每帧只拼 30 张（约 25ms，无长任务），首屏 120 张在 4 帧内铺满；
+       * 搜索/排序/筛选变化都会重走本函数 → 分页自然回到首屏 120，不会残留旧窗口。 */
+      const GRID_STEP = 120, GRID_THRESHOLD = 300, GRID_BATCH = 30;
+      if (LEN <= GRID_THRESHOLD) {
         // 常规小列表：一次性拼接，行为与旧版完全一致
         for (const it of list) html += cardHTML(it);
         html += `</div>`;
       } else {
-        /* A2/D3 分帧 + 窗口化渲染：超大列表不一次性构造数千个 DOM 节点。
-         * 先 rAF 分批 append 首屏 WINDOW 张；滚动接近网格底部再追加下一批，
-         * 既避免首屏长时间无响应，也避免一次性挂上上千节点拖慢滚动/交互。 */
+        html += `</div>`;
         contentInner(html);
         const grid = q('cardgrid');
-        let i = 0;
-        const loaded = [];                          // 已渲染到的实体索引（供增量追加）
-        const boxes = [];
-        function rflush() { if (boxes.length) { grid.insertAdjacentHTML('beforeend', boxes.join('')); boxes.length = 0; } }
-        function rstep() {
-          const end = Math.min(i + CHUNK, LEN, WINDOW);
-          for (; i < end; i++) { boxes.push(cardHTML(list[i])); loaded.push(i); }
-          rflush();
-          if (i < WINDOW && i < LEN) {
-            requestAnimationFrame(rstep);
-          } else {
-            grid.insertAdjacentHTML('beforeend', '</div>');
-            if (i < LEN) bindWindowScroll();       // 还有剩余 → 启用增量加载
-            if (isCustomSort) bindCardDrag();
-          }
-        }
-        function bindWindowScroll() {
-          const cont = q('content');
-          /* 重复进出资料页时先解绑上一次的增量回调，避免 scroll 监听叠加、回调数量异常增长 */
-          if (wsListen && wsListen.on) { window.removeEventListener('scroll', wsListen.on); cont.removeEventListener('scroll', wsListen.on); }
-          const next = () => {
-            if (i >= LEN) return;
-            const rc = grid.getBoundingClientRect();
-            const vp = cont.clientHeight || window.innerHeight;
-            if (rc.bottom - window.innerHeight > 640) return;   // 距视口下方仍远，暂不加载
-            const end = Math.min(i + CHUNK, LEN);
+        let i = 0, pending = 0, pumping = false;
+        /* 泵：把「待渲染张数」按每帧 30 张分帧灌进网格，pump 期间新请求只累加 pending */
+        const pump = () => {
+          if (pumping || !pending) return;
+          pumping = true;
+          const tick = () => {
+            if (!document.body.contains(grid)) { pumping = false; return; }
+            const take = Math.min(pending, GRID_BATCH, LEN - i);
+            pending -= take;
             const frag = [];
-            for (; i < end; i++) { frag.push(cardHTML(list[i])); loaded.push(i); }
-            grid.insertAdjacentHTML('beforeend', frag.join(''));
-            if (i < LEN) requestAnimationFrame(next);           // 一次滚动可连续补足
+            for (let k = 0; k < take; k++, i++) frag.push(cardHTML(list[i]));
+            if (frag.length) grid.insertAdjacentHTML('beforeend', frag.join(''));
+            fillXrefSlots(grid);
+            if (pending > 0) requestAnimationFrame(tick); else pumping = false;
           };
-          wsListen = { on: next };
-          cont.addEventListener('scroll', next, { passive: true });
-          window.addEventListener('scroll', next, { passive: true });
-          next(); // 首次进入若本就靠底（如窗口很小），立即补一段
-        }
-        requestAnimationFrame(rstep);
-        return; // 分帧路径离开函数，绑定等后续动作在 rstep 完成后统一执行
+          requestAnimationFrame(tick);
+        };
+        const cont = q('content');
+        /* 重复进出资料页时先解绑上一次的增量回调，避免 scroll 监听叠加 */
+        if (wsListen && wsListen.on) { window.removeEventListener('scroll', wsListen.on); cont.removeEventListener('scroll', wsListen.on); }
+        const next = () => {
+          if (i >= LEN || !document.body.contains(grid)) return;
+          const rc = grid.getBoundingClientRect();
+          if (rc.bottom - window.innerHeight > 640) return;   // 距视口下方仍远，暂不加载
+          if (pending) return;                                // 上一批仍在分帧灌入
+          pending = Math.min(GRID_STEP, LEN - i);             // 触底再 120
+          pump();
+        };
+        wsListen = { on: next };
+        cont.addEventListener('scroll', next, { passive: true });
+        window.addEventListener('scroll', next, { passive: true });
+        pending = Math.min(GRID_STEP, LEN);                   // 首屏 120
+        pump();
+        if (isCustomSort) bindCardDrag();
+        return;
       }
     }
     contentInner(html);
@@ -3594,6 +3592,30 @@
     const hits = xrefHits(name, selfKind, selfId);
     if (!hits.length) return '';
     return `<span class="xref-badge" onclick="WB.xrefOpen('${escJs(selfKind)}','${escJs(selfId)}')" tabindex="0" role="button" title="被 ${hits.length} 处提及，点击查看">⇄ 引用 ${hits.length}</span>`;
+  }
+  /* P4-3：大列表的引用徽标延迟填充——徽标要对全库扫一次，先渲染占位再按时间片补，
+   * 首屏只付「卡片 DOM」的成本，「被 N 处提及」在随后几帧内补齐。 */
+  function xrefSlotHTML(kind, id) {
+    return `<span class="xref-slot" data-xk="${esc(kind)}" data-xid="${esc(id)}"></span>`;
+  }
+  function fillXrefSlots(root, budgetMs) {
+    if (!root || !root.querySelectorAll) return;
+    const queue = Array.from(root.querySelectorAll('.xref-slot[data-xk]'));
+    let i = 0;
+    const step = () => {
+      const t0 = performance.now();
+      const budget = budgetMs || 6;
+      while (i < queue.length && performance.now() - t0 < budget) {
+        const el = queue[i++];
+        if (!el.isConnected) continue;
+        const kind = el.dataset.xk, id = el.dataset.xid;
+        const it = (S.data.entities[kind] || []).find(x => x.id === id);
+        if (!it) { el.outerHTML = ''; continue; }
+        el.outerHTML = xrefBadgeHTML(it.name || '未命名', kind, id);
+      }
+      if (i < queue.length && document.body.contains(root)) requestAnimationFrame(step);
+    };
+    step();
   }
   /* ===== U2-3 视图内「相关功能」跳转 =====
    * 卡片上一排快捷入口：关系网定位 / 所属地区 / 相关遭遇，免去回侧栏重新找路径。
@@ -11059,7 +11081,9 @@
   function bindCardDrag() {
     /* 修复：q() 是 getElementById 的封装，原先这里传入的是类名选择器，等于按 id 去查一个类名，
      * 恒为 null 而直接 return，导致「自定义排序」下拖拽手柄完全没反应。改为按网格的真实 id 查询。 */
-    const box = q('cardgrid'); if (!box || !box.children.length) return;
+    const box = q('cardgrid'); if (!box) return;
+    /* P4-3：分页/分帧渲染下首帧时网格还可能是空的，不能再用「有子节点」作为绑定前提，
+     * 否则拖拽在 >300 张的网格里完全绑不上；命中判定改到 pointerdown 事件发生时再做。 */
     let activeEl = null, startX = 0, startY = 0, dragging = false;
     const THRESH = 4;
     const insertionIndex = (e) => {
@@ -11101,8 +11125,9 @@
       const t = e.target && e.target.closest ? e.target.closest('.card.dragsortable') : null;
       if (!t || !box.contains(t)) return;
       /* 卡片内的交互控件（收藏星标 .fav-btn、交叉引用徽标 .xref-badge、多选框、编辑/删除等
-       * 按钮、输入类控件）不参与拖拽。否则按下即 preventDefault，会干扰这些控件的点击与聚焦。 */
-      if (e.target.closest && e.target.closest('button,input,select,textarea,a,label,.fav-btn,.xref-badge,.sort-handle')) return;
+       * 按钮、输入类控件）不参与拖拽。否则按下即 preventDefault，会干扰这些控件的点击与聚焦。
+       * P4-3：.sort-handle 是拖拽手柄本身，必须能起拖（此前被误列入排除项，按手柄完全拖不动）。 */
+      if (e.target.closest && e.target.closest('button,input,select,textarea,a,label,.fav-btn,.xref-badge')) return;
       activeEl = t; startX = e.clientX; startY = e.clientY; dragging = false;
       /* 关键修复：捕获指针。否则指针一旦移出网格范围，pointermove/pointerup 不再派发，
        * 拖拽会中途失灵、松手也不落盘（看板拖拽与关系网拖拽均已有这一步）。 */
