@@ -2149,10 +2149,97 @@
     const it = (S.data.entities[kind] || []).find(x => x.id === id);
     if (!it) return;
     S._cabSel = S._cabSel || {}; S._cabSel[kind] = id;
+    if (_cabV && _cabV.kind === kind) _cabV.selId = id;
     const listEl = q('cabList');
     if (listEl) listEl.querySelectorAll('.cab-row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
     const d = q('cabDetail');
     if (d) d.innerHTML = cabDetailHTML(kind, it);
+  }
+  /* ===== P4-2 档案柜列表窗口化（>150 条启用） =====
+   * 只渲染「视口 + overscan」的行，上下用占位块撑出真实滚动高度：
+   *  · 行高不写死（现网行有三行结构，实测 83px；单行档案 40 / 紧凑 34），首屏按 est 估算，
+   *    渲染后实测回写缓存，未知行按已测均值估，越滚越准；
+   *  · 每次重绘用锚点（视口首行 + 行内偏移）把滚动位置钉住，行高校准不会让内容跳动；
+   *  · 首屏 60 行受 DOM 预算约束（≤400 节点）自动收缩，滚动后只保留视口附近的行。 */
+  const CABW = { threshold: 150, initial: 60, overscan: 6, maxRows: 80, budget: 400 };
+  let _cabV = null;
+  function cabRowGap(el) {
+    const m = getComputedStyle(el).marginBottom;
+    return parseFloat(m) || 0;
+  }
+  function cabPaint() {
+    const st = _cabV;
+    if (!st) return;
+    const LW = window.WBListWindow;
+    const listEl = q('cabList'), rowsEl = q('cabRows'), padT = q('cabPadTop'), padB = q('cabPadBot');
+    if (!LW || !listEl || !rowsEl || !padT || !padB) return;
+    const vh = listEl.clientHeight || 480;
+    const heights = st.heights;
+    /* 内容坐标（0 = 首行顶部）= 绝对 scrollTop - 容器内边距 */
+    const top = Math.max(0, (st.scrollTop || 0) - st.padOffset);
+    const offsBefore = LW.offsets(st.count, heights, st.est);
+    const anchor = LW.anchorOf(offsBefore, top);
+    const w = LW.computeWindow({
+      count: st.count, scrollTop: top, viewportH: vh, heights, est: st.est,
+      overscan: CABW.overscan, initial: st.initial, maxRows: CABW.maxRows
+    });
+    let win = st.list.slice(w.start, w.end);
+    rowsEl.innerHTML = win.map(it => cabRowHTML(st.kind, it, it.id === st.selId)).join('');
+    padT.style.height = w.padTop + 'px';
+    padB.style.height = w.padBottom + 'px';
+    /* 实测行高回写：相邻行 offsetTop 差包含外边距，末行单独补 margin-bottom */
+    const nodes = rowsEl.children;
+    const measured = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const cur = nodes[i], nxt = nodes[i + 1];
+      measured.push((nxt ? nxt.offsetTop - cur.offsetTop : cur.offsetHeight + cabRowGap(cur)) || 0);
+    }
+    const applied = LW.applyMeasured(heights, w.start, measured);
+    if (applied.avg > 0) { st.est = applied.avg; st.estStore[st.kind] = applied.avg; }
+    /* 行高按实体 id 记住：重绘后（收藏/编辑触发）能直接复用，不必用估计值重排、避免滚动漂移 */
+    for (let i = 0; i < win.length && i < measured.length; i++) if (measured[i] > 0) st.hmap[win[i].id] = measured[i];
+    if (applied.changed) {
+      /* 行高变化 → 按锚点还原滚动位置，重算占位；区间多数情况不变，变了就再补一次 */
+      const offsAfter = LW.offsets(st.count, heights, st.est);
+      const newTop = LW.scrollForAnchor(offsAfter, anchor, 0);
+      const w2 = LW.computeWindow({
+        count: st.count, scrollTop: newTop, viewportH: vh, heights, est: st.est,
+        overscan: CABW.overscan, initial: st.initial, maxRows: CABW.maxRows
+      });
+      if (w2.start !== w.start || w2.end !== w.end) {
+        win = st.list.slice(w2.start, w2.end);
+        rowsEl.innerHTML = win.map(it => cabRowHTML(st.kind, it, it.id === st.selId)).join('');
+      }
+      padT.style.height = w2.padTop + 'px';
+      padB.style.height = w2.padBottom + 'px';
+      listEl.scrollTop = newTop + st.padOffset;
+    } else {
+      listEl.scrollTop = top + st.padOffset;
+    }
+    st.scrollTop = listEl.scrollTop;
+    if (S._cabScroll) S._cabScroll[st.kind] = st.scrollTop;
+    /* 首屏行数按 DOM 预算收敛（默认 60 行；真实三行档案约 8 节点/行 → 收到 50 行内） */
+    if (!st.budgetFitted && nodes.length) {
+      st.budgetFitted = true;
+      const per = rowsEl.querySelectorAll('*').length / nodes.length;
+      const fit = LW.fitRows(CABW.budget, per, st.initial);
+      if (fit < st.initial) { st.initial = fit; cabPaint(); }
+    }
+  }
+  function cabVBindScroll() {
+    const listEl = q('cabList');
+    if (!listEl || !_cabV) return;
+    if (_cabV.onScroll) listEl.removeEventListener('scroll', _cabV.onScroll);
+    _cabV.onScroll = () => {
+      if (_cabV.raf) return;
+      _cabV.raf = requestAnimationFrame(() => {
+        _cabV.raf = 0;
+        if (!_cabV || !document.body.contains(listEl)) return;
+        _cabV.scrollTop = listEl.scrollTop;
+        cabPaint();
+      });
+    };
+    listEl.addEventListener('scroll', _cabV.onScroll, { passive: true });
   }
   /* 档案柜视图 / 卡片网格视图切换（默认档案柜） */
   function toggleCabinet() {
@@ -2164,6 +2251,7 @@
   }
 
   function renderDataView(kind) {
+    _cabV = null;   // 每次重绘先释放上一次的窗口化状态（虚拟分支里再重建）
     const schema = S.fields[kind] || [];
     const arr = S.data.entities[kind] || [];
     const kw = ((S.searchBy && S.searchBy[kind]) || '').toLowerCase();
@@ -2246,7 +2334,46 @@
       const prevSel = S._cabSel && S._cabSel[kind];
       const cur = (prevSel && list.find(x => x.id === prevSel)) || list[0];
       S._cabSel = S._cabSel || {}; S._cabSel[kind] = cur.id;
-      const CAP = 1000;                                   // 超大档案：先渲染前 1000 条，其余提示用筛选缩小范围
+      /* P4-2：>150 条走窗口化（只渲染视口 + overscan），否则维持全量渲染 */
+      const virtual = !!(window.WBListWindow && window.WBListWindow.shouldVirtualize(list.length, CABW.threshold));
+      if (virtual) {
+        contentInner(`<div class="cabwrap">${html}
+        <div class="cab">
+          <div class="cab-list" id="cabList">
+            <div class="cab-pad" id="cabPadTop" style="height:0"></div>
+            <div id="cabRows"></div>
+            <div class="cab-pad" id="cabPadBot" style="height:0"></div>
+          </div>
+          <div class="cab-detail" id="cabDetail">${cabDetailHTML(kind, cur)}</div>
+        </div></div>`);
+        q('content').classList.add('cab-mode');
+        /* 筛选/排序变化（列表构成变了）时回到顶部；单纯重绘（收藏、编辑后）保留原滚动位置 */
+        const sig = [kw, srcF, tagF, (dv && dv.sort) || 'none', (dv && dv.dir) || 'asc', list.length].join('|');
+        S._cabSig = S._cabSig || {}; S._cabScroll = S._cabScroll || {};
+        S._cabH = S._cabH || {}; S._cabEst = S._cabEst || {};
+        const keep = S._cabSig[kind] === sig ? (S._cabScroll[kind] || 0) : 0;
+        S._cabSig[kind] = sig;
+        const listEl = q('cabList');
+        /* 首屏行数按 DOM 预算预收敛（三行档案约 8.5 节点/行 → 44 行 ≈ 374 节点），
+         * 实测超预算时 cabPaint 里还有一次安全收缩。 */
+        const initRows = window.WBListWindow.fitRows(CABW.budget, 9, CABW.initial);
+        /* 行高/均值按 kind 记忆：重绘与二次进入都复用实测值，估计值只在从未测过的行上兜底 */
+        const hmap = S._cabH[kind] = S._cabH[kind] || {};
+        const densEst = (document.documentElement.getAttribute('data-density') === 'auto'
+          && document.documentElement.getAttribute('data-dens-auto') === 'on') ? 34 : 40;
+        _cabV = {
+          kind, list, count: list.length,
+          heights: list.map(it => (hmap[it.id] > 0 ? hmap[it.id] : null)),
+          hmap, estStore: S._cabEst, est: S._cabEst[kind] > 0 ? S._cabEst[kind] : densEst,
+          scrollTop: keep, initial: initRows, selId: cur.id, padOffset: 0, budgetFitted: false, raf: 0
+        };
+        /* 容器内边距（.cab-list padding-top）计入内容坐标偏移 */
+        _cabV.padOffset = parseFloat(getComputedStyle(listEl).paddingTop) || 0;
+        cabPaint();
+        cabVBindScroll();
+        return;
+      }
+      const CAP = 1000;                                   // 超大档案（未启用窗口化时）：先渲染前 1000 条
       const shown = list.slice(0, CAP);
       const rowsHTML = shown.map(it => cabRowHTML(kind, it, it.id === cur.id)).join('')
         + (list.length > CAP ? `<div class="cab-more">另有 ${list.length - CAP} 条未显示，请用搜索 / 来源筛缩小范围</div>` : '');
@@ -2256,6 +2383,7 @@
           <div class="cab-detail" id="cabDetail">${cabDetailHTML(kind, cur)}</div>
         </div></div>`);
       q('content').classList.add('cab-mode');
+      _cabV = null;
       const lst = q('cabList');
       if (lst && S._cabScroll && S._cabScroll[kind]) lst.scrollTop = S._cabScroll[kind];
       return;
