@@ -25,7 +25,9 @@
   function renderSettings() {
     const tab = (S.settingsTab === 'ai') ? 'appearance' : (S.settingsTab || 'appearance'); // 原“AI”标签并入 AI 配置页，避免重复/冲突
     const tabs = [['appearance', '🎨 外观'], ['fields', '🧬 字段'], ['prompts', '✏ AI 提示词'], ['data', '🗄 数据'], ['about', 'ℹ 关于']];
-    html = `<div class="page-title"><h2>设置</h2><span class="hint">按分类管理，点顶部标签切换小项；AI 连接 / 行为开关 / 长期记忆请在侧栏「AI 配置」统一设置</span></div>
+    /* P5d 修复：P5-9 抽出时此处漏写声明（原 app.js 闭包里的 let html 已不在作用域），
+     * 严格模式下直接 ReferenceError，整页设置/数据管家不可用；补 const 声明。 */
+    const html = `<div class="page-title"><h2>设置</h2><span class="hint">按分类管理，点顶部标签切换小项；AI 连接 / 行为开关 / 长期记忆请在侧栏「AI 配置」统一设置</span></div>
       <div class="settabs">${tabs.map(([k, l]) => `<button class="stab${tab === k ? ' active' : ''}" onclick="WB.setSettingsTab('${k}')">${l}</button>`).join('')}</div>
       <div class="setgrid" id="settingsBody"></div>`;
     contentInner(html);
