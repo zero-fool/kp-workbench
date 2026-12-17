@@ -1323,7 +1323,10 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
 
   console.log('\n[T30] 提示词版本化：保存记录历史版本，支持两版对比与恢复');
   check('T30 保存提示词时登记历史版本（promptVersions）', () => {
-    const fn = /function savePrompts[\s\S]*?\n  \}/.exec(src);
+    /* P5-14：savePrompts 已随提示词编辑器迁入 views/settings.js，断言目标随之改到模块内实现
+       （同一正则、同一强度；app.js 里只剩同名薄代理桩） */
+    const setMod = fs.readFileSync(path.join(RENDERER_DIR, 'views', 'settings.js'), 'utf8');
+    const fn = /function savePrompts[\s\S]*?\n  \}/.exec(setMod);
     if (!fn) return 'savePrompts 未找到';
     return /promptVersions/.test(fn[0]) ? true : '保存提示词未登记历史版本';
   });

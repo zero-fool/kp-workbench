@@ -4211,250 +4211,71 @@
     const v = window.KPViews && window.KPViews.settings;
     if (v && typeof v.setAiFlag === 'function') return v.setAiFlag.apply(this, arguments);
   }
-  /* ---- AI 提示词模板编辑（设置页） ---- */
-  const PMETA = [
-    { key: 'registration', label: '拆分登记（导入 → 7 类资料卡）', rows: 12, hint: '用于「AI 拆分登记」「剧本解析」把导入文本拆成 PC/NPC/地区/日志/怪物/规则/背景。' },
-    { key: 'digest', label: '大文件整理（分块汇总提纲）', rows: 9, hint: '用于大文件「AI 分析整理」逐段汇总为结构化中文提纲。' },
-    { key: 'generate', label: '清单生成（生成全新资料卡内容）', rows: 8, hint: '用于资料页「生成」新建 NPC/怪物等卡片的创作风格。' }
-  ];
+  /* 提示词模板编辑器（实现已随设置页迁入 views/settings.js）：读取/保存/版本对比/恢复默认。
+   * 还原方式：revert 本提交即回「函数留在 app.js」。 */
   function getLocalPromptDefaults() {
-    return S.promptDefaults || {
-      registration: '你是一个 TRPG 跑团剧本「拆分登记」助手。请把下面这段导入资料拆解为 7 类结构化实体，登记到工作台。\n【实体类别】pcs=人物卡(玩家角色)、npcs=非玩家角色、regions=地区/地点、logs=事件/线索/剧情点、mobs=怪物/敌人、rules=规则/设定条目、lore=世界观/背景。\n【字段】只使用以下可用字段，缺失的留空或忽略，名称类(name/title)必须给出：{schema}；现有同名：{existing}，同名不重复新增、合并建议写入 updates。\n【输出格式】只输出一个合法 JSON，无解释文字：{"entities":{"pcs":[],"npcs":[],"regions":[],"logs":[],"mobs":[],"rules":[],"lore":[]},"updates":[]}。{mode_note}\n【导入文本】\n{fragment}',
-      digest: '把下列导入资料整理成结构化中文提纲，覆盖：核心设定/规则要点/人物角色/地点/剧情关键点（有则详述、无则略过）。{mode_note}\n按条目简洁列出、保留关键细节、专有名词与数值，800 字内。\n【片段】\n{fragment}',
-      generate: '为 TRPG《{world}》生成一条新内容。类型要求：{kind_tip}。字段：{schema}。人物/怪物须含身份、性格、外貌、经历；日志/线索须含时间、地点、经过、结果；忠于世界观，直接用自然语言输出可采用文本。{mode_note}'
-    };
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.getLocalPromptDefaults === 'function') return v.getLocalPromptDefaults.apply(this, arguments);
   }
   async function loadPromptEditor() {
-    const box = q('promptCard'); if (!box) return;
-    let DEF = S.promptDefaults;
-    if (!DEF) {
-      try { DEF = await window.api.promptDefaults(); S.promptDefaults = DEF; }
-      catch (_) { DEF = getLocalPromptDefaults(); S.promptDefaults = DEF; }
-    }
-    const cur = S.settings.prompts || {};
-    let h = `<h4>AI 提示词模板</h4>
-      <div class="note" style="margin-bottom:8px">以下提示词用于「导入 / 剧本解析 / AI 拆分登记 / 大文件整理」时驱动 AI。支持占位符：{schema}、{existing}、{fragment}、{title}、{kind_tip}、{world}、{mode_note}（{mode_note} 会自动按「是否勾选允许补充」填入严格/补充说明）。修改后点「保存」生效；点「恢复默认」还原内置模板。</div>`;
-    for (const m of PMETA) {
-      const val = (cur[m.key] && String(cur[m.key]).trim()) ? cur[m.key] : (DEF[m.key] || '');
-      h += `<div class="row full" style="margin-top:10px">
-        <label>${m.label}<span class="hint" style="margin-left:8px;color:var(--ink-faint);font-size:12px">${m.hint}</span></label>
-        <textarea id="pfp_${m.key}" rows="${m.rows}" placeholder="${esc(DEF[m.key] || '默认提示词')}">${esc(val)}</textarea>
-        <div style="margin-top:6px"><button class="ghost small" onclick="WB.promptVersionList('${m.key}')">📜 历史版本</button>
-        <button class="danger small" onclick="WB.resetPrompt('${m.key}')">恢复默认</button></div>
-      </div>`;
-    }
-    h += `<div style="margin-top:12px"><button onclick="WB.savePrompts()">💾 保存提示词</button>
-      <span class="hint" style="margin-left:8px">留空的模板自动使用内置默认</span></div>`;
-    box.innerHTML = h;
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.loadPromptEditor === 'function') return v.loadPromptEditor.apply(this, arguments);
   }
   function savePrompts() {
-    const cur = (S.settings.prompts = (S.settings.prompts || {}));
-    const changed = [];
-    for (const m of PMETA) {
-      const ta = q('pfp_' + m.key); if (!ta) continue;
-      const val = ta.value.trim();
-      const prev = cur[m.key] || '';
-      if (val !== prev) changed.push(m.key);
-      cur[m.key] = val;
-    }
-    /* 版本化：凡本次确有改动的模板，把改动前版本登记进历史（含时间/摘要），供查看与两版对比 */
-    if (changed.length) {
-      if (!S.settings.promptVersions) S.settings.promptVersions = {};
-      for (const key of changed) {
-        const list = Array.isArray(S.settings.promptVersions[key]) ? S.settings.promptVersions[key] : (S.settings.promptVersions[key] = []);
-        const prev = cur[key];
-        list.unshift({
-          at: Date.now(),
-          prev,
-          preview: String(prev || '').slice(0, 60),
-          length: String(prev || '').length
-        });
-        if (list.length > 30) list.length = 30;
-      }
-    }
-    // 内容过滤规则在同页编辑，一并收集保存
-    const mr = getModRules().map((r, i) => {
-      const pat = q('mrpat_' + i) ? q('mrpat_' + i).value : r.pattern;
-      const reason = q('mrres_' + i) ? q('mrres_' + i).value : r.reason;
-      const enabled = q('mron_' + i) ? q('mron_' + i).checked : (r.enabled !== false);
-      return { id: r.id || ('r' + Date.now() + '_' + i), pattern: pat, reason, enabled, flags: r.flags || '' };
-    }).filter(r => true);
-    if (mr.length) S.settings.ai = Object.assign({}, S.settings.ai || {}, { modRules: mr });
-    persist(); const n = changed.length; toast(n ? ('AI 提示词已保存，' + n + ' 项有改动并录入历史版本' ) : 'AI 提示词已保存（无改动）', 'ok'); renderSettings();
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.savePrompts === 'function') return v.savePrompts.apply(this, arguments);
   }
-  /* ---- 提示词中枢：总提示词 + 各场景可编辑提示词 + 分场景记忆文件（AI 每次运行都会注入总提示词+本场景记忆） ---- */
   async function loadPromptHub() {
-    const box = q('promptHubCard'); if (!box || !window.api.promptHubListScenes) return;
-    try {
-      const [scenes, masterInfo, memories] = await Promise.all([
-        window.api.promptHubListScenes(),
-        window.api.promptHubMaster(),
-        window.api.promptHubListMemories().catch(() => [])
-      ]);
-      S._hubScenes = Array.isArray(scenes) ? scenes : [];
-      S._hubMasterDefault = (masterInfo && masterInfo.default) || ''; // 供「恢复默认」填入
-      const masterVal = (S.settings.prompts && S.settings.prompts.master) || (masterInfo && masterInfo.master) || '';
-      const memMap = {};
-      (Array.isArray(memories) ? memories : []).forEach(m => { memMap[m.key] = m; });
-      S._hubMemories = memMap;
-      /* U2-4 叙事风格包：预置文风一键切换，注入所有 AI 场景的最前面（优先级最高） */
-      S._stylePacks = Array.isArray(masterInfo && masterInfo.stylePacks) ? masterInfo.stylePacks : [];
-      const styleNow = ((S.settings.prompts && S.settings.prompts.style) || (masterInfo && masterInfo.style) || {}) || {};
-      const styleKey = styleNow.key || 'none';
-      const styleText = styleNow.text || '';
-      let h = `<h4>总提示词（每次 AI 运行都会注入）</h4>
-        <div class="note" style="margin-bottom:8px">以下为总则，出现在<strong>每一次</strong> AI 调用（工作台助手、资料生成、剧本解析、骰娘对话/优化/插话、KP 建议）的最前面。留空则使用内置默认。</div>
-        <textarea id="hubMaster" rows="4" placeholder="${esc((masterInfo && masterInfo.default) || '')}">${esc(masterVal)}</textarea>
-        <div style="margin-top:6px"><button class="ghost small" onclick="WB.hubResetMaster()">恢复默认</button></div>
-        <h4 style="margin-top:20px">叙事风格包（一键切换整体文风）</h4>
-        <div class="note" style="margin-bottom:8px">选一个预设即可让所有 AI 按该文风作答——会作为<strong>最高优先级</strong>偏好注入到每次 AI 运行的最前面。下方文本框可微调，保存后生效；选「不使用」即关闭。</div>
-        <div class="row full">
-          <label>风格预设${helpTip('ai', '风格包会覆盖各场景里的文风描述，适合不熟悉提示词的用户快速切换整体叙事口吻。')}</label>
-          <select id="hubStyle" onchange="WB.hubStyleChange()">${(S._stylePacks || []).map(p => `<option value="${esc(p.key)}"${p.key === styleKey ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
-          <textarea id="hubStyleText" rows="2" style="margin-top:6px" placeholder="将注入的叙事风格（可自定义）">${esc(styleText)}</textarea>
-        </div>
-        <h4 style="margin-top:20px">各场景提示词</h4>
-        <div class="note" style="margin-bottom:8px">每个使用 AI 的地方对应一个场景。留空 = 使用内置模板；修改后点下方「保存总提示词 + 场景提示词」生效。占位符（如 {world}、{label}）运行时会自动替换。</div>`;
-      for (const sc of S._hubScenes) {
-        const ov = (S.settings.prompts && S.settings.prompts.scenes && S.settings.prompts.scenes[sc.key]) || {};
-        const val = (typeof ov.sys === 'string' && String(ov.sys).trim()) ? ov.sys : (sc.sys || '');
-        h += `<div class="row full" style="margin-top:8px">
-          <label>${esc(sc.label)}<span style="font-size:11px;color:var(--ink-faint);margin-left:6px">场景 ${esc(sc.key)} · 记忆文件 ${esc(sc.mem || (sc.key + '.md'))}</span></label>
-          <textarea id="hub_${sc.key}" rows="${(sc.key === 'chat' ? 3 : 4)}" placeholder="${esc(sc.label + '（留空用内置模板）')}">${esc(val)}</textarea>
-          <div style="margin-top:6px"><button class="ghost small" onclick="WB.hubResetScene('${sc.key}')">恢复默认</button>
-          ${memMap[sc.key] && memMap[sc.key].exists ? `<button class="ghost small" onclick="WB.hubViewMemory('${sc.key}')">📄 本场景记忆（${memMap[sc.key].chars} 字节）</button>` : `<button class="ghost small" onclick="WB.hubViewMemory('${sc.key}')">📄 本场景记忆（空）</button>`}</div>
-        </div>`;
-      }
-      h += `<div style="margin-top:12px"><button onclick="WB.hubSave()">💾 保存总提示词 + 场景提示词</button>
-        <span class="hint" style="margin-left:8px">留空场景自动用内置模板；记忆文件另有入口单独编辑。</span></div>`;
-      box.innerHTML = h;
-      if (S._hubMasterLoaded) { /* 已在输入框填过则不动 */ }
-    } catch (_) {
-      box.innerHTML = `<div class="note">提示词中枢加载失败：${esc((_.message) || _)}</div>`;
-    }
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.loadPromptHub === 'function') return v.loadPromptHub.apply(this, arguments);
   }
   function hubResetMaster() {
-    const ta = q('hubMaster'); if (!ta) return;
-    const def = (S._hubMasterDefault) || '';
-    ta.value = def;
-    toast('已填入默认总提示词（可再编辑后保存）');
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubResetMaster === 'function') return v.hubResetMaster.apply(this, arguments);
   }
-  function hubResetScene(key) {
-    const ta = q('hub_' + key); if (!ta) return;
-    const sc = (S._hubScenes || []).find(s => s.key === key);
-    ta.value = (sc && sc.sys) || '';
-    toast('已恢复「' + ((sc && sc.label) || key) + '」内置模板（保存后生效）');
+  function hubResetScene() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubResetScene === 'function') return v.hubResetScene.apply(this, arguments);
   }
-  /* U2-4 切换风格预设：把预置文本填入可编辑文本框（保存后才生效） */
   function hubStyleChange() {
-    const sel = q('hubStyle'); const ta = q('hubStyleText');
-    if (!sel || !ta) return;
-    const pack = (S._stylePacks || []).find(p => p.key === sel.value);
-    ta.value = (pack && pack.text) || '';
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubStyleChange === 'function') return v.hubStyleChange.apply(this, arguments);
   }
   async function hubSave() {
-    const scenes = {};
-    for (const sc of (S._hubScenes || [])) {
-      const ta = q('hub_' + sc.key); if (!ta) continue;
-      scenes[sc.key] = { sys: ta.value.trim() };
-    }
-    const masterTa = q('hubMaster');
-    const master = masterTa ? masterTa.value.trim() : '';
-    const styleSel = q('hubStyle'); const styleTa = q('hubStyleText');
-    const style = { key: styleSel ? styleSel.value : 'none', text: styleTa ? styleTa.value.trim() : '' };
-    try {
-      await window.api.promptHubSave({ master, scenes, style });
-      S.settings.prompts = S.settings.prompts || {};
-      S.settings.prompts.master = master;
-      S.settings.prompts.style = style;
-      S.settings.prompts.scenes = Object.assign(S.settings.prompts.scenes || {}, scenes);
-      toast(style.text ? ('提示词中枢已保存，风格包「' + ((S._stylePacks || []).find(p => p.key === style.key) || {}).label + '」已生效') : '提示词中枢已保存（总提示词 + 各场景提示词）', 'ok');
-    } catch (e) { toast('保存失败：' + ((e && e.message) || e), 'bad'); }
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubSave === 'function') return v.hubSave.apply(this, arguments);
   }
-  async function hubViewMemory(key) {
-    const sc = (S._hubScenes || []).find(s => s.key === key);
-    const label = (sc && sc.label) || key;
-    let raw = '';
-    try { raw = await window.api.promptHubRawMemory(key); } catch (_) {}
-    const mask = q('modalMask'); const box = q('modalBox');
-    box.innerHTML = `<h3>📄 ${esc(label)} · 本场景记忆</h3>
-      <div class="note">此场景每次 AI 运行都会把「本场景记忆」的尾部注入，帮助 AI 保持连贯、无需通读全量上下文。运行中神经会自动追加要点；也可在此手动查看 / 写入 / 清空。</div>
-      <textarea id="hubMemEdit" rows="12" style="width:100%;box-sizing:border-box" placeholder="为空表示尚无记忆。手动写入要点（每行一条），保存即覆盖。">${esc(raw)}</textarea>
-      <div class="foot" style="margin-top:10px">
-        <button onclick="WB.hubSaveMemory('${key}')">💾 保存记忆</button>
-        <button class="danger" onclick="WB.hubClearMemory('${key}')">🗑 清空记忆</button>
-        <button class="ghost" onclick="WB.closeModal()">关闭</button>
-      </div>`;
-    mask.hidden = false;
+  async function hubViewMemory() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubViewMemory === 'function') return v.hubViewMemory.apply(this, arguments);
   }
-  async function hubSaveMemory(key) {
-    const ta = q('hubMemEdit'); if (!ta) return;
-    const text = ta.value;
-    try { await window.api.promptHubWriteMemory(key, text); toast('本场景记忆已保存', 'ok'); loadPromptHub(); closeModal(); } catch (e) { toast('保存失败：' + ((e && e.message) || e), 'bad'); }
+  async function hubSaveMemory() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubSaveMemory === 'function') return v.hubSaveMemory.apply(this, arguments);
   }
-  async function hubClearMemory(key) {
-    try { await window.api.promptHubClearMemory(key); toast('本场景记忆已清空', 'ok'); loadPromptHub(); closeModal(); } catch (e) { toast('清空失败', 'bad'); }
+  async function hubClearMemory() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.hubClearMemory === 'function') return v.hubClearMemory.apply(this, arguments);
   }
-  /* 查看某模板的历史版本：时间 + 改动摘要 + 内容预览，可对相邻两版做差异对比 */
-  function promptVersionList(key) {
-    const v = (S.settings && S.settings.promptVersions && Array.isArray(S.settings.promptVersions[key])) ? S.settings.promptVersions[key] : [];
-    if (!v.length) return '<div class="empty">该模板还没有历史版本。每次保存若有改动，改动前的版本会自动登记在此。</div>';
-    const mask = q('modalMask'); const box = q('modalBox');
-    const curVal = (S.settings.prompts && S.settings.prompts[key]) || '';
-    const rows = v.map((r, i) => `<div class="pver-row" style="display:flex;gap:10px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
-      <div style="flex:0 0 120px"><b>${fmtClockAt(r.at)}</b><div class="hint">${r.length} 字符</div></div>
-      <div style="flex:1;font-size:12px;color:var(--ink-faint);white-space:pre-wrap;word-break:break-word">${esc(r.preview || '（空）')}</div>
-      <div style="flex:0 0 auto;white-space:nowrap">
-        <button class="ghost small" onclick="WB.promptCompare('${key}',${i})">⟷ 对比上一版</button>
-        <button class="ghost small" onclick="WB.promptRestoreVersion('${key}',${i})">↩ 恢复到此次</button>
-      </div></div>`).join('');
-    box.innerHTML = `<h3>📜 ${esc((PMETA.find(m => m.key === key) || {}).label || key)} · 历史版本</h3>
-      <div class="note">改动前的版本按时间倒序排列。可对比「此次与上一版」的差异，或一键恢复到某一版本。当前生效值 ${curVal.length} 字符。</div>
-      <div style="max-height:46vh;overflow:auto">${rows}</div>
-      <div class="foot"><button class="ghost" onclick="WB.closeModal()">关闭</button></div>`;
-    mask.hidden = false;
+  function promptVersionList() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.promptVersionList === 'function') return v.promptVersionList.apply(this, arguments);
   }
-  /* 两版对比：此次(保存后) vs 上一版，用逐行 diff 标注新增/删除 */
-  function promptCompare(key, i) {
-    const v = (S.settings && S.settings.promptVersions && Array.isArray(S.settings.promptVersions[key])) ? S.settings.promptVersions[key] : [];
-    const rec = v[i]; if (!rec) return;
-    const labelA = '上一版（' + fmtClockAt(rec.at) + '）', contentA = rec.prev || '';
-    const contentB = (S.settings.prompts && S.settings.prompts[key]) || '';
-    const mask = q('modalMask'); const box = q('modalBox');
-    const d = diffLines(contentA, contentB);
-    box.innerHTML = `<h3>⟷ ${esc((PMETA.find(m => m.key === key) || {}).label || key)} · 版本对比</h3>
-      <div class="note">红 = 删除（上一版独有），绿 = 新增（当前保存后）。仅对相邻两版：上一版 vs 本次保存结果。</div>
-      <div style="display:flex;gap:10px;font-family:ui-monospace,monospace;font-size:12px">
-        <div style="flex:1"><b>上一版</b><pre style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word">${d.a || '（空）'}</pre></div>
-        <div style="flex:1"><b>当前</b><pre style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word">${d.b || '（空）'}</pre></div>
-      </div>
-      <div class="foot"><button class="ghost" onclick="WB.closeModal()">关闭</button></div>`;
-    mask.hidden = false;
+  function promptCompare() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.promptCompare === 'function') return v.promptCompare.apply(this, arguments);
   }
-  /* 恢复某一历史版本到输入框（不自动保存，用户确认后再点保存） */
-  function promptRestoreVersion(key, i) {
-    const v = (S.settings && S.settings.promptVersions && Array.isArray(S.settings.promptVersions[key])) ? S.settings.promptVersions[key] : [];
-    const rec = v[i]; if (!rec) return;
-    const ta = q('pfp_' + key); if (!ta) return;
-    ta.value = rec.prev || '';
-    toast('已把「' + ((PMETA.find(m => m.key === key) || {}).label || key) + '」恢复到 ' + fmtClockAt(rec.at) + ' 的版本，请点「保存提示词」生效');
+  function promptRestoreVersion() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.promptRestoreVersion === 'function') return v.promptRestoreVersion.apply(this, arguments);
   }
-  /* 简单逐行 diff：返回 {a,b} 两个 HTML 块，标注行级增删 */
-  function diffLines(x, y) {
-    const A = String(x || '').split('\n'), B = String(y || '').split('\n');
-    const ha = new Set(A), hb = new Set(B);
-    let outA = '', outB = '';
-    // 保守 diff：把只在一侧出现的行标记为删除/新增，其余对齐显示
-    for (const l of A) { const onlyB = !hb.has(l); outA += (onlyB ? '<span style="background:color-mix(in srgb,var(--danger) 18%,transparent)">− ' : '&nbsp;&nbsp; ') + esc(l) + (onlyB ? '</span>' : '') + '\n'; }
-    for (const l2 of B) { const onlyA = !ha.has(l2); outB += (onlyA ? '<span style="background:color-mix(in srgb,var(--ok) 20%,transparent)">＋ ' : '&nbsp;&nbsp; ') + esc(l2) + (onlyA ? '</span>' : '') + '\n'; }
-    return { a: outA || '（空）', b: outB || '（空）' };
+  function diffLines() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.diffLines === 'function') return v.diffLines.apply(this, arguments);
   }
-  function resetPrompt(key) {
-    const DEF = S.promptDefaults || getLocalPromptDefaults();
-    const ta = q('pfp_' + key); if (!ta) return;
-    ta.value = DEF[key] || '';
-    const m = PMETA.find(x => x.key === key);
-    toast('「' + (m ? m.label : key) + '」已恢复默认', 'ok');
+  function resetPrompt() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.resetPrompt === 'function') return v.resetPrompt.apply(this, arguments);
   }
 
   /* ---- 多档案渲染与操作 ---- */
@@ -4518,130 +4339,48 @@
     const v = window.KPViews && window.KPViews.settings;
     if (v && typeof v.setAiSceneAutoSkip === 'function') return v.setAiSceneAutoSkip.apply(this, arguments);
   }
-  let html = '';
-  let editFieldKind = 'pcs';
-  /* 字段编辑器：取到「kind + 模板」对应的字段集；模板未定义某类别时回落全局字段 */
-  function fldSchema(kind, tplId) {
-    if (tplId && S.settings && Array.isArray(S.settings.templates)) {
-      const t = S.settings.templates.find(x => x.id === tplId);
-      if (t && t.fields && t.fields[kind] && t.fields[kind].length) return t.fields[kind];
-    }
-    return S.fields[kind] || [];
+  /* 字段编辑器（实现已随设置页迁入 views/settings.js）：schema 读写、行增删排序、另存模板、
+   * 依据规则书生成模板（仅调既有 preload 通道 aiGenTemplateForRules）。还原方式：revert 本提交。 */
+  function fldSchema() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.fldSchema === 'function') return v.fldSchema.apply(this, arguments);
   }
-  function fldWrite(kind, tplId, schema) {
-    if (tplId) {
-      if (!S.settings.templates) S.settings.templates = [];
-      let t = S.settings.templates.find(x => x.id === tplId);
-      if (!t) { t = { id: tplId, name: tplId, fields: {} }; S.settings.templates.push(t); }
-      if (!t.fields) t.fields = {};
-      t.fields[kind] = schema;
-    } else {
-      S.fields[kind] = schema;
-    }
+  function fldWrite() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.fldWrite === 'function') return v.fldWrite.apply(this, arguments);
   }
   function readFieldsRows() {
-    const newSchema = [];
-    document.querySelectorAll('#fieldEditor .fieldrow').forEach(row => {
-      const k = ((row.querySelector('[data-f="k"]') || {}).value || '').trim();
-      if (!k) return;
-      const l = (row.querySelector('[data-f="l"]') || {}).value || k;
-      const t = (row.querySelector('[data-f="t"]') || {}).value || 'text';
-      const optsEl = row.querySelector('[data-f="opts"]');
-      const gmEl = row.querySelector('[data-f="gm"]');
-      newSchema.push({ k, l, t, opts: optsEl ? tagsToArr(optsEl.value) : [], gm: !!(gmEl && gmEl.checked) });
-    });
-    return newSchema.filter(f => f.k);
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.readFieldsRows === 'function') return v.readFieldsRows.apply(this, arguments);
   }
-  function editorTemplates() { return (S.settings && Array.isArray(S.settings.templates)) ? S.settings.templates : []; }
-  function paintFieldEditor(kind) {
-    const box = q('fieldEditor'); if (!box) return;
-    const tplId = S.editFieldTpl || '';
-    const schema = fldSchema(kind, tplId);
-    let sel = `<div class="toolbar">编辑实体：<select onchange="WB.setFieldKind(this.value)">`;
-    for (const k of KINDS) sel += `<option ${k === kind ? 'selected' : ''} value="${k}">${DATA_TYPE[k]}</option>`;
-    sel += `</select><span style="margin-left:8px">模板：</span>
-      <select onchange="WB.setFieldTpl(this.value)" title="编辑哪套字段集；选模板后点「保存字段」会写回该模板">
-        <option value=""${!tplId ? ' selected' : ''}>基础（全局字段）</option>
-        ${editorTemplates().map(t => `<option value="${esc(t.id)}"${t.id === tplId ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
-      </select><span class="grow"></span>
-      <button class="ghost" onclick="WB.saveAsTemplate()" title="把当前字段集另存为一个新的可选模板">另存为模板</button>
-      <button onclick="WB.addField()">＋ 添加字段</button></div>`;
-    let rows = '';
-    for (let i = 0; i < schema.length; i++) {
-      const f = schema[i];
-      const optsHTML = `<input style="flex:0 0 110px" placeholder="枚举用校验" value="${esc((f.opts || []).join(','))}" data-f="opts">`;
-      rows += `<div class="fieldrow" data-fid="${esc(f.k)}">
-        <input style="flex:0 0 84px" value="${esc(f.l)}" data-f="l" placeholder="显示名">
-        <input style="flex:0 0 92px" value="${esc(f.k)}" data-f="k" placeholder="键(英文)">
-        <select data-f="t" style="flex:0 0 92px">
-          ${['text','textarea','number','select','tags'].map(t => `<option ${f.t === t ? 'selected' : ''} value="${t}">${t}</option>`).join('')}
-        </select>
-        ${f.t === 'select' ? optsHTML : '<span style="flex:0 0 110px"></span>'}
-        <label style="flex:0 0 96px;font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" data-f="gm" ${f.gm ? 'checked' : ''} title="勾选后此字段为 GM 专属，玩家投放物（讲义）会隐藏">GM 专属</label>
-        <button class="ghost" onclick="WB.fieldUp(${i})">↑</button>
-        <button class="ghost" onclick="WB.fieldDown(${i})">↓</button>
-        <button class="danger" onclick="WB.delField(${i})">删</button></div>`;
-    }
-    box.innerHTML = sel + (rows || '<div class="empty">该模板未定义此类别字段，将回落「基础（全局字段）」；可在下方添加后保存到此模板。</div>')
-      + `<div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <button onclick="WB.saveFields()">保存字段</button>
-        <button class="ghost" onclick="WB.aiBuildTemplate('${kind}')" title="依据当前「规则/背景」实体内容归纳出新人物卡模板">⚡ AI 依据规则书生成模板</button>
-        <span class="hint" style="color:var(--ink-faint)">${tplId ? '正在编辑模板「' + esc((S.settings.templates.find(t => t.id === tplId) || {}).name || tplId) + '」' : '正在编辑基础全局字段'} · select 需在“枚举”填逗号分隔选项。</span></div>`;
-    // 切换 select 时显示/隐藏 opts
-    box.querySelectorAll('select[data-f="t"]').forEach(s => {
-      s.addEventListener('change', () => {
-        const row = s.closest('.fieldrow');
-        const optsEl = row.querySelector('[data-f="opts"]');
-        if (optsEl) optsEl.style.display = s.value === 'select' ? '' : 'none';
-      });
-    });
+  function editorTemplates() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.editorTemplates === 'function') return v.editorTemplates.apply(this, arguments);
   }
-  function setFieldTpl(v) { S.editFieldTpl = v || ''; paintFieldEditor(S.editFieldKind); }
+  function paintFieldEditor() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.paintFieldEditor === 'function') return v.paintFieldEditor.apply(this, arguments);
+  }
+  function setFieldTpl() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.setFieldTpl === 'function') return v.setFieldTpl.apply(this, arguments);
+  }
   function saveFields() {
-    const cur = S.editFieldKind; const tplId = S.editFieldTpl || '';
-    fldWrite(cur, tplId, readFieldsRows());
-    persist(); toast(tplId ? '已把字段保存到模板「' + (tplName(tplId) || tplId) + '」' : '字段已保存', 'ok');
-    updateDashIfShown();
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.saveFields === 'function') return v.saveFields.apply(this, arguments);
   }
-  /* 把当前字段集另存为新的可选模板 */
   function saveAsTemplate() {
-    const cur = S.editFieldKind;
-    let schema = readFieldsRows();
-    if (!schema.some(f => f.k === 'name') && cur !== 'logs') schema = [{ k: 'name', l: '姓名', t: 'text' }].concat(schema);
-    appPrompt({ title: '另存为模板', label: '模板名称（留空则用「自定义模板」）', placeholder: '自定义模板', okText: '保存' }, (nm) => {
-      if (nm == null) return;
-      nm = String(nm).trim(); if (!nm) nm = '自定义模板';
-      if (!S.settings.templates) S.settings.templates = [];
-      const id = 'tpl_' + Date.now().toString(36);
-      S.settings.templates.push({ id, name: nm, note: '自定义模板', builtin: false, fields: { [cur]: schema } });
-      S.editFieldTpl = id;
-      persist(); paintFieldEditor(cur);
-      toast('已另存为模板「' + nm + '」，新建/编辑卡片或 AI 生成时可直接选用', 'ok');
-    });
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.saveAsTemplate === 'function') return v.saveAsTemplate.apply(this, arguments);
   }
-  /* 让 AI 依据现有「规则/背景」内容归纳出一套人物卡模板 */
-  async function aiBuildTemplate(kind) {
-    const parts = [];
-    for (const r of ((S.data.entities.rules) || []).slice(0, 25)) { const t = [r.name, r.summary, r.detail, r.content, r.text, r.note].filter(Boolean).join(' · '); if (t) parts.push('· ' + t); }
-    for (const l of ((S.data.entities.lore) || []).slice(0, 12)) { const t = [l.name, l.summary, l.content, l.note].filter(Boolean).join(' · '); if (t) parts.push('· ' + t); }
-    const rulesText = parts.join('\n').trim();
-    if (!rulesText) { toast('请先在「规则 / 背景」导入若干规则书或设定内容，再让 AI 依据它生成模板', 'err'); return; }
-    toast('AI 正在依据现有规则/设定归纳人物卡模板…');
-    try {
-      const r = await window.api.aiGenTemplateForRules(clipHeadTail(rulesText, 16000));
-      if (!r || !r.ok) { toast((r && r.error) || '生成失败，请检查 AI 配置', 'err'); return; }
-      const t = r.template || {};
-      if (!t.fields || !Array.isArray(t.fields.pcs) || !t.fields.pcs.length) { toast('AI 未归纳出有效字段集', 'err'); return; }
-      if (!S.settings.templates) S.settings.templates = [];
-      const id = 'tpl_' + Date.now().toString(36);
-      t.id = id; t.builtin = false;
-      S.settings.templates.push(t);
-      S.editFieldTpl = id;
-      persist(); paintFieldEditor(kind || S.editFieldKind);
-      toast('已生成模板「' + (t.name || '自定义模板') + '」（' + t.fields.pcs.length + ' 个字段），可在新建/编辑卡片或 AI 生成时选用', 'ok');
-    } catch (e) { toast('生成模板失败：' + ((e && e.message) || e), 'err'); }
+  async function aiBuildTemplate() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.aiBuildTemplate === 'function') return v.aiBuildTemplate.apply(this, arguments);
   }
-  function fieldOptsChanged() {}
+  function fieldOptsChanged() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.fieldOptsChanged === 'function') return v.fieldOptsChanged.apply(this, arguments);
+  }
 
   /* ========== 全局动作 ========== */
   function search(v) {
@@ -7037,32 +6776,26 @@
     runlogRefresh, runlogFilter, runlogPickDay, runlogClearFilter, runlogExport, runlogOpen, runlogMore
   });
 
-  let _selSeq = 0;
-  function _newKey() { _selSeq++; return 'field' + _selSeq; }
+  /* 字段行工具（实现已随设置页迁入 views/settings.js） */
+  function _newKey() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v._newKey === 'function') return v._newKey.apply(this, arguments);
+  }
   function _rfRow() {
-    const k = _newKey();
-    return `<div class="fieldrow" data-fid="x${k}">
-      <input style="flex:0 0 84px" data-f="l" placeholder="显示名">
-      <input style="flex:0 0 92px" data-f="k" placeholder="键(英文)">
-      <select data-f="t" style="flex:0 0 92px">${['text','textarea','number','select','tags'].map(t => `<option value="${t}">${t}</option>`).join('')}</select>
-      <input style="flex:0 0 132px" data-f="opts" placeholder="枚举用校验(逗号分隔)">
-      <label style="flex:0 0 96px;font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" data-f="gm" title="勾选后此字段为 GM 专属，玩家投放物会隐藏">GM 专属</label>
-      <button class="ghost" onclick="WB.delField(-1)">删</button></div>`;
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v._rfRow === 'function') return v._rfRow.apply(this, arguments);
   }
-  function delField(i) {
-    const rows = Array.from(document.querySelectorAll('#fieldEditor .fieldrow'));
-    const row = i === -1 ? rows[rows.length - 1] : rows[i];
-    if (row) row.remove();
+  function delField() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.delField === 'function') return v.delField.apply(this, arguments);
   }
-  function fieldUp(i) {
-    const rows = Array.from(document.querySelectorAll('#fieldEditor .fieldrow'));
-    if (i <= 0) return; const r = rows[i]; const p = rows[i - 1];
-    p.parentNode.insertBefore(r, p);
+  function fieldUp() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.fieldUp === 'function') return v.fieldUp.apply(this, arguments);
   }
-  function fieldDown(i) {
-    const rows = Array.from(document.querySelectorAll('#fieldEditor .fieldrow'));
-    if (i >= rows.length - 1) return; const r = rows[i]; const n = rows[i + 1];
-    n.parentNode.insertBefore(n, r);
+  function fieldDown() {
+    const v = window.KPViews && window.KPViews.settings;
+    if (v && typeof v.fieldDown === 'function') return v.fieldDown.apply(this, arguments);
   }
 
   /* ============================================================
@@ -7245,9 +6978,10 @@
       mClamp1, mapPersist, mkMap, autosize, dragExceeded, helpTip, MAP_TYPES,
       /* 弹窗取消回调仍由 app.js 的闭包持有（closeModal 复用），只暴露写入口 */
       setModalCancel: (fn) => { _modalCancel = fn; },
-      /* P5-9：设置 / 数据管家要用的取值器、整档重载、备份入口与各页签子块绘制 */
-      val, applyAppName, reloadAll, doBackup, paintShortcuts, paintFieldEditor,
-      loadPromptEditor, loadPromptHub, paintModRules,
+      /* P5-9：设置 / 数据管家要用的取值器、整档重载、备份入口与各页签子块绘制
+         （P5-14：字段编辑器与提示词编辑器已入驻 settings 模块，不再经此处注入） */
+      val, applyAppName, reloadAll, doBackup, paintShortcuts,
+      paintModRules, updateDashIfShown, getModRules,
       /* 内容安全规则的默认种子仍是 app.js 闭包变量（paintModRules 读取），只暴露读写口 */
       modRuleSeedGet: () => _modRuleSeed, modRuleSeedSet: (v) => { _modRuleSeed = v; },
       /* P5-10：骰娘面板要用的投骰动作、AI 端口读取与内核状态对象（同一份引用） */
