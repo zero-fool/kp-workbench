@@ -1790,6 +1790,14 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:va
   .script-scene,.gm-card{animation:none!important;transform:none!important}
   /* ③ 布局类过渡：侧栏收放不做动画，直接换宽 */
   .sidebar{transition:none!important}
+  /* ④ 主题切换过渡（P1-11 的 .theme-switching）：那条规则是兜底 `html.theme-switching *`
+     （特异性 0,2,1）+ !important，会压过上面对 `*` 的 0,0,0 规则，reduce 下仍跑满 240ms
+     颜色过渡。这里用同特异性、但文件位置更靠后的长属性再压一次（长属性覆盖简写），
+     使六类颜色属性的 transition-duration / animation-duration 都落到近零、延迟清零、循环关闭。 */
+  html.theme-switching,html.theme-switching *{
+    transition-duration:.001ms!important;transition-delay:0s!important;
+    animation-duration:.001ms!important;animation-delay:0s!important;
+    animation-iteration-count:1!important}
 }
 
 /* ============================================================
