@@ -4602,8 +4602,10 @@
    * 现在只关自己这一层，底层弹窗与其取消回滚完全不受影响。 */
   let _appPromptCb = null;
   function closePrompt() {
-    const mask = q('promptMask');
-    if (mask) mask.hidden = true;
+    /* P6-3 收尾：与普通弹窗/确认框同走 KPM.close 的出场路径（视觉延迟 140ms 卸除）。
+       逻辑关闭仍在同一帧完成——回调先按取消（null）结算，浮层随即进入 is-closing，
+       isOpen() 立刻为 false，所以 Esc 的顶层判定、焦点圈闭与焦点回归都不会被动画拖住。 */
+    KPM.close(q('promptMask'));
     const cb = _appPromptCb; _appPromptCb = null;
     if (cb) cb(null);
   }
