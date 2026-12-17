@@ -6578,80 +6578,37 @@
       }
     }, 150);
   }
-  /* 全局跨实体搜索（侧栏输入） */
-  /* P1-12：150ms 防抖——高频按键合并到一次检索，不再逐键对全库做扫描（2.8.2 已优化序列化，此处再压触发频率） */
-  let _gsDeb = null;
+  /* ========== 全局搜索 / 命令面板（视图实现已抽出到 views/search.js，此处保留薄代理桩） ========== */
   let _searchDeb = null; // 视图内搜索框防抖（见 search()）
-  const GS_PAGE = 120;   // 全局搜索每页条数（首屏 120，触底再 120）
+  /* 大列表滚动回调是跨视图共用的闭包状态：搜索结果分页模块经 KP 注入的这两个入口读写，
+     保证「换视图先解绑上一条」的语义仍只有一处来源。 */
+  function wsRelease() {
+    if (!wsListen || !wsListen.on) return;
+    const cont = q('content');
+    window.removeEventListener('scroll', wsListen.on);
+    if (cont) cont.removeEventListener('scroll', wsListen.on);
+    wsListen = null;
+  }
+  function wsHold(on) { wsListen = { on }; }
   function globalSearch(v) {
-    if (_gsDeb) clearTimeout(_gsDeb);
-    _gsDeb = setTimeout(() => { _gsDeb = null; runGlobalSearch(String(v || '')); }, 150);
+    const vw = window.KPViews && window.KPViews.search;
+    if (vw && typeof vw.globalSearch === 'function') return vw.globalSearch.apply(this, arguments);
   }
   function runGlobalSearch(v) {
-    S.globalQuery = v.trim();
-    S.gType = 'all';
-    switchView(S.globalQuery ? 'search' : 'dash');
+    const vw = window.KPViews && window.KPViews.search;
+    if (vw && typeof vw.runGlobalSearch === 'function') return vw.runGlobalSearch.apply(this, arguments);
   }
-  function setGType(t) { S.gType = t; renderGlobalSearch(); }
+  function setGType(t) {
+    const vw = window.KPViews && window.KPViews.search;
+    if (vw && typeof vw.setGType === 'function') return vw.setGType.apply(this, arguments);
+  }
   function goToEntity(kind, id) {
-    const it = (S.data.entities[kind] || []).find(x => x.id === id || (id && x.name === id));
-    if (it) { switchView(kind); q('glSearch').value = it.name || ''; if (!S.searchBy) S.searchBy = {}; S.searchBy[kind] = it.name; renderDataView(kind); }
-    else switchView(kind);
+    const vw = window.KPViews && window.KPViews.search;
+    if (vw && typeof vw.goToEntity === 'function') return vw.goToEntity.apply(this, arguments);
   }
   function renderGlobalSearch() {
-    const kw = (S.globalQuery || '').toLowerCase();
-    const typeFilter = (S.gType && S.gType !== 'all') ? S.gType : null;
-    const rows = [];
-    for (const k of KINDS) {
-      if (typeFilter && typeFilter !== k) continue;
-      const list = (S.data.entities[k] || []).filter(it => !kw || entitySearchLower(it).indexOf(kw) !== -1);
-      for (const it of list) {
-        const name = it.name || it.title || '未命名';
-        let snippet = '';
-        for (const [kk, vv] of Object.entries(it)) {
-          if (kk === 'id' || kk === 'source' || kk === 'name' || kk === 'title') continue;
-          const s = String(Array.isArray(vv) ? vv.join('、') : vv);
-          if (!kw || s.toLowerCase().includes(kw)) { snippet = s; break; }
-          if (!snippet) snippet = s;
-        }
-        if (!snippet) snippet = '—';
-        rows.push({ k, it, name, snippet: String(snippet).length > 60 ? String(snippet).slice(0, 60) + '…' : snippet });
-      }
-    }
-    const total = rows.length;
-    let html = `<div class="page-title"><h2>全局搜索结果</h2><span class="hint">匹配 “${esc(S.globalQuery)}” · 共 ${total} 条${total > GS_PAGE ? `（先显示 ${GS_PAGE} 条，触底继续加载）` : ''} · 点击结果可直接跳转</span></div>`;
-    html += `<div class="toolbar">`;
-    html += `<button class="${S.gType === 'all' ? '' : 'ghost'}" onclick="WB.setGType('all')">全部</button>`;
-    for (const k of KINDS) html += `<button class="${S.gType === k ? '' : 'ghost'}" onclick="WB.setGType('${k}')">${DATA_TYPE[k]}</button>`;
-    html += `</div><div class="cardgrid" id="gsGrid"></div>`;
-    if (!total) html += `<div class="empty">未找到匹配条目（可尝试更短的关键词）</div>`;
-    contentInner(html);
-    const grid = q('gsGrid');
-    if (!grid) return;
-    const cardOf = (r) => `<div class="card search-item"><div class="cname"><span class="cnm">${esc(r.name)}</span><span class="ctag">${DATA_TYPE[r.k]}</span></div>
-          <div class="row long"><b>摘要</b>${esc(r.snippet)}</div>
-          <div class="card-actions"><button class="ghost" onclick="WB.goToEntity('${r.k}','${escJs(r.it.id)}')">跳转查看</button></div></div>`;
-    /* P4-4：搜索结果分页——首屏 120 条，触底再 120 条（与资料库网格同口径） */
-    let shown = 0;
-    const more = () => {
-      if (shown >= total || !document.body.contains(grid)) return;
-      const end = Math.min(shown + GS_PAGE, total);
-      const buf = [];
-      for (; shown < end; shown++) buf.push(cardOf(rows[shown]));
-      grid.insertAdjacentHTML('beforeend', buf.join(''));
-    };
-    more();
-    const cont = q('content');
-    if (wsListen && wsListen.on) { window.removeEventListener('scroll', wsListen.on); cont.removeEventListener('scroll', wsListen.on); }
-    const onScroll = () => {
-      if (shown >= total || !document.body.contains(grid)) return;
-      const rc = grid.getBoundingClientRect();
-      if (rc.bottom - window.innerHeight > 640) return;
-      more();
-    };
-    wsListen = { on: onScroll };
-    cont.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const vw = window.KPViews && window.KPViews.search;
+    if (vw && typeof vw.renderGlobalSearch === 'function') return vw.renderGlobalSearch.apply(this, arguments);
   }
   function add(kind) { editModal(kind, null); }
   function edit(kind, id) { const it = S.data.entities[kind].find(x => x.id === id); if (it) editModal(kind, it); }
@@ -6903,117 +6860,15 @@
 
   /* ===== Ctrl+K 命令面板：全量目录 + 动作 + 实体直达（P2：支持前缀与 ? 设置组） ===== */
   /* ic 与侧栏同源（SVG 雪碧图 id），全应用一套线性图标体系，杜绝 emoji 混排 */
-  const PAL_COMMANDS = [
-    { v: 'dash', ic: 'i-overview', t: '总览看板' }, { v: 'pcs', ic: 'i-person', t: '人物卡' }, { v: 'npcs', ic: 'i-hood', t: 'NPC 图鉴' },
-    { v: 'regions', ic: 'i-peaks', t: '地区场景' }, { v: 'logs', ic: 'i-doc', t: '战役日志' }, { v: 'mobs', ic: 'i-skull', t: '怪物图鉴' },
-    { v: 'rules', ic: 'i-book', t: '规则速查' }, { v: 'lore', ic: 'i-castle', t: '背景城设' }, { v: 'relations', ic: 'i-network', t: '关系网' },
-    { v: 'tags', ic: 'i-tag', t: '标签' }, { v: 'maps', ic: 'i-map', t: '地图' },
-    { v: 'ai', ic: 'i-sparkle', t: 'AI 助手' }, { v: 'persona', ic: 'i-mask', t: 'AI 设定' },
-    { v: 'aiconf', ic: 'i-cpu', t: 'AI 配置' }, { v: 'polish', ic: 'i-pen', t: '记录润色' }, { v: 'rawtext', ic: 'i-lines', t: '原始文本' },
-    { v: 'dicehost', ic: 'i-bubbles', t: '连 QQ 骰娘' }, { v: 'dice', ic: 'i-die', t: '本地掷骰' }, { v: 'dicework', ic: 'i-compass', t: '骰娘工作台' },
-    { v: 'diceai', ic: 'i-toggle', t: '骰娘 AI 功能开关' }, { v: 'diceaihub', ic: 'i-db', t: 'AI 中枢（模型管理）' }, { v: 'diceaichat', ic: 'i-chat', t: '群聊 AI 行为' }, { v: 'dicememe', ic: 'i-picture', t: '表情包库' },
-    { v: 'encounter', ic: 'i-bolt', t: '临场战斗' }, { v: 'stats', ic: 'i-chart', t: '统计分析' },
-    { v: 'scenes', ic: 'i-lines', t: '分幕（只读）' },
-    { v: 'gm', ic: 'i-d20', t: '开团模式（集中驾驶舱）' },
-    { v: 'settings', ic: 'i-sliders', t: '偏好设置' }, { v: 'datasteward', ic: 'i-db', t: '数据管家' },
-    { v: 'help', ic: 'i-help', t: '帮助中心' }, { v: 'changelog', ic: 'i-megaphone', t: '更新公告' }, { v: 'runlog', ic: 'i-clock', t: '运行记录' }
-  ];
-  /* 设置类视图（不在主导航）：`?` 前缀只列这一组 */
-  const PAL_SYS_VIEWS = ['settings', 'datasteward', 'aiconf', 'help', 'changelog', 'runlog'];
-  /* 动作组（`>` 前缀）：全部走既有 WB 方法，不新造逻辑 */
-  const PAL_ACTIONS = [
-    { id: 'new-pc', ic: 'i-person', t: '新建人物卡', run: () => { if (S.view !== 'pcs') switchView('pcs'); add('pcs'); } },
-    { id: 'new-npc', ic: 'i-hood', t: '新建 NPC', run: () => { if (S.view !== 'npcs') switchView('npcs'); add('npcs'); } },
-    { id: 'backup', ic: 'i-db', t: '立即备份', run: () => doBackup() },
-    { id: 'folder', ic: 'i-folder', t: '打开数据文件夹', run: () => openFolder() },
-    { id: 'gm', ic: 'i-bolt', t: '开团模式（F2）', run: () => toggleGmMode() },
-    { id: 'note', ic: 'i-pen', t: '随手便签（Ctrl+Shift+N）', run: () => openQuickNote() },
-    { id: 'theme', ic: 'i-sliders', t: '切换下一套主题', run: () => { const i = THEMES.findIndex(x => x[0] === (S.settings.theme || 'parchment')); setTheme(THEMES[(i + 1) % THEMES.length][0]); } }
-  ];
-  const PAL_PREFIXES = ['>', '/', '@', '#', '?'];
-  /* 资料直达结果的分类图标（同侧栏雪碧图） */
-  const PAL_ENT_IC = { pcs: 'i-person', npcs: 'i-hood', regions: 'i-peaks', logs: 'i-doc', mobs: 'i-skull', rules: 'i-book', lore: 'i-castle' };
-  const PAL_KIND_LABEL = { search: '跳转', ent: '资料', action: '动作', tag: '标签', sys: '设置' };
-  let _palIdx = 0;
-  /* 前缀解析：`>` 动作 / `/` 页面（含设置）/ `@` 人物与 NPC / `#` 标签 / `?` 设置与帮助 */
-  function _palParse(v) {
-    const s = String(v == null ? '' : v);
-    const p = (s && PAL_PREFIXES.indexOf(s.charAt(0)) >= 0) ? s.charAt(0) : '';
-    return { p, kw: (p ? s.slice(1) : s).trim().toLowerCase() };
-  }
-  function _palItems(q_) {
-    const { p, kw } = _palParse(q_);
-    const hit = (t) => !kw || String(t).toLowerCase().includes(kw);
-    const out = [];
-    if (p === '' || p === '/' || p === '?') {
-      PAL_COMMANDS
-        .filter(c => (p === '?' ? PAL_SYS_VIEWS.indexOf(c.v) >= 0 : true))
-        .filter(c => hit(c.t))
-        .forEach(c => out.push(Object.assign({ kind: 'page', badge: p === '?' ? 'sys' : '' }, c)));
-    }
-    if (p === '>') {
-      PAL_ACTIONS.filter(a => hit(a.t)).forEach(a => out.push(Object.assign({ kind: 'action' }, a)));
-    }
-    if (p === '' || p === '@') {
-      /* 资料命中（跨 7 类；`@` 只看人物/NPC）：预建索引，按代数失效，避免每按键重扫全库 */
-      const kinds = p === '@' ? ['pcs', 'npcs'] : KINDS;
-      const ents = [];
-      const byKind = _locBuild();
-      if (kw) {
-        for (const k of kinds) {
-          const box = byKind[k];
-          if (!box) continue;
-          for (const e of box) {
-            if (!_locHit(e, kw)) continue;
-            const nm = (S.data.entities[k] || []).find(x => x.id === e.id);
-            if (!nm) continue;
-            ents.push({ kind: 'ent', k, id: e.id, ic: PAL_ENT_IC[k] || '', t: DATA_TYPE[k] + ' · ' + entityNameOf(nm) });
-          }
-        }
-      }
-      out.push(...ents.slice(0, 12));
-    }
-    if (p === '#') {
-      allTags().filter(r => hit(r.tag)).slice(0, 30).forEach(r => out.push({ kind: 'tag', ic: 'i-tag', t: '＃' + r.tag + '（' + r.count + ' 条）', tag: r.tag }));
-    }
-    if (p === '' && kw) out.push({ kind: 'search', ic: 'i-search', t: '全局搜索 “' + kw + '”' });
-    return out;
-  }
+  /* 命令面板（实现已抽出到 views/search.js，此处保留薄代理桩；前缀解析 / 结果组 / 键盘接线都在模块内） */
   function openPalette() {
-    const m = q('paletteMask'); const list = q('palList'); const input = q('palIn');
-    m.hidden = false; _palIdx = 0;
-    input.value = S._palQuery || ''; input.focus();
-    _paintPal();
+    const v = window.KPViews && window.KPViews.search;
+    if (v && typeof v.openPalette === 'function') return v.openPalette.apply(this, arguments);
   }
-  function _paintPal() {
-    const list = q('palList'); const q_ = q('palIn').value;
-    const items = _palItems(q_);
-    if (_palIdx >= items.length) _palIdx = 0; if (_palIdx < 0) _palIdx = items.length - 1;
-    /* 图标渲染：雪碧图 id → <svg><use>（与侧栏同一套线性图标）；右侧类型章标出资料/动作/标签/设置组 */
-    list.innerHTML = items.map((it, i) => {
-      const ic = String(it.ic || '');
-      const icHtml = ic ? (ic.startsWith('i-')
-        ? '<span class="pal-ic"><svg class="ic" aria-hidden="true"><use href="#' + ic + '"></use></svg></span>'
-        : '<span class="pal-ic">' + esc(ic) + '</span>') : '';
-      const badge = it.badge || (it.kind === 'page' ? '' : it.kind);
-      const kindHtml = badge ? '<span class="pal-kind">' + (PAL_KIND_LABEL[badge] || '资料') + '</span>' : '';
-      return `<div class="pal-item${i === _palIdx ? ' sel' : ''}" data-i="${i}">${icHtml}<span>${esc(it.t)}</span>${kindHtml}</div>`;
-    }).join('');
-    const sel = list.querySelector('.pal-item.sel');
-    if (sel) sel.scrollIntoView({ block: 'nearest' });
+  function closePalette() {
+    const v = window.KPViews && window.KPViews.search;
+    if (v && typeof v.closePalette === 'function') return v.closePalette.apply(this, arguments);
   }
-  function _palPick() {
-    const { p, kw } = _palParse(q('palIn').value);
-    const items = _palItems(q('palIn').value);
-    const it = items[_palIdx]; if (!it) return;
-    closePalette();
-    if (it.kind === 'page') switchView(it.v);
-    else if (it.kind === 'action') { try { it.run(); } catch (_) { toast('该动作当前不可用', 'err'); } }
-    else if (it.kind === 'tag') switchView('tags');
-    else if (it.kind === 'search') { S.globalQuery = kw; S.gType = 'all'; switchView('search'); }
-    else if (it.kind === 'ent') goToEntity(it.k, it.id);
-  }
-  function closePalette() { q('paletteMask').hidden = true; }
 
   /* ===== 全局快速搜索（Ctrl+Shift+F 浮层，扫全部模块） ===== */
   let _gIdx = 0;
@@ -12569,7 +12424,11 @@
       updaterApi, updHumanSize, DATA_TYPE, STATS_K,
       /* P5-1：总览视图模块要用的闭包常量与子块渲染（模块不直接读闭包变量，一律经 KP 注入） */
       KINDS, THEMES, SHORTCUT_ACTIONS, SINGLE_KEY_VIEWS, shortcutOf, favIds, quickNotes,
-      dashHeroHTML, dashTodayHTML, dashOverviewHTML, wizardHTML, bindDashDrag, paintHomeArchives
+      dashHeroHTML, dashTodayHTML, dashOverviewHTML, wizardHTML, bindDashDrag, paintHomeArchives,
+      /* P5-2：全局搜索 / 命令面板要用的视图跳转、索引与滚动回调读写 */
+      switchView, add, doBackup, openFolder, toggleGmMode, openQuickNote, setTheme,
+      allTags, entityNameOf, entitySearchLower, _locBuild, _locHit, renderDataView,
+      rafThrottle, wsRelease, wsHold
     });
     /* 兜底：ctx 水合之后才注册的工厂（运行期热挂载）仍按老规矩实例化；
        常规启动下 factories 已被 ctx 换成实例对象，此循环为空转。 */
@@ -12671,33 +12530,8 @@
         if (hit && hit[1] !== S.view) { e.preventDefault(); switchView(hit[1]); return; }
       }
     });
-    const palIn = q('palIn'), palList = q('palList'), palMask = q('paletteMask');
-    const _palInput = rafThrottle(() => { _palIdx = 0; S._palQuery = palIn.value; _paintPal(); });
-    if (palIn) {
-      palIn.addEventListener('input', (e) => {
-        if (e.isComposing) return;                       // 输入法组合中不重绘，等 compositionend 收尾
-        _palInput();
-      });
-      palIn.addEventListener('compositionend', () => { _palIdx = 0; S._palQuery = palIn.value; _paintPal(); });
-      palIn.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); _palIdx++; _paintPal(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); _palIdx--; _paintPal(); }
-        else if (e.key === 'Enter') { e.preventDefault(); _palPick(); }
-        else if (e.key === 'Tab') {
-          /* P2：Tab 循环前缀 > → / → @ → # → ?（保留已输入关键词，只换前缀） */
-          e.preventDefault(); e.stopPropagation();
-          const cur = palIn.value.charAt(0);
-          const i = PAL_PREFIXES.indexOf(cur);
-          palIn.value = PAL_PREFIXES[(i + 1) % PAL_PREFIXES.length] + (i >= 0 ? palIn.value.slice(1) : palIn.value);
-          _palIdx = 0; S._palQuery = palIn.value; _paintPal();
-        }
-      });
-      palList.addEventListener('click', (ev) => {
-        const item = ev.target.closest('.pal-item'); if (!item) return;
-        _palIdx = parseInt(item.dataset.i, 10); _palPick();
-      });
-    }
-    if (palMask) palMask.addEventListener('click', (ev) => { if (ev.target === palMask) closePalette(); });
+    /* P5-2：命令面板的输入 / ↑↓ / Enter / Tab 前缀循环 / 点击与遮罩关闭均由 views/search.js
+       的 bindPaletteDom() 挂载（在本段末尾、水合之后调用一次），此处不再重复接线。 */
     /* 全局搜索浮层：输入实时过滤 / ↑↓选择 / Enter 跳转 / Esc 关闭 / 点击遮罩关闭 */
     const gIn = q('gSearchIn'), gList = q('gSearchList'), gMask = q('gSearchMask');
     const _gInput = rafThrottle(() => { _gIdx = 0; _gPaint(gIn.value); });
@@ -12754,6 +12588,9 @@
     installDrop();
     installInputGuard();
     hydrateViews();
+    /* P5-2：命令面板 DOM 接线由视图模块负责（须在水合之后，模块实例才可用） */
+    const viewSearch = window.KPViews && window.KPViews.search;
+    if (viewSearch && typeof viewSearch.bindPaletteDom === 'function') viewSearch.bindPaletteDom();
     init();
   });
   /* 全局文件拖拽导入：把文件拖入窗口即可打开对应资料页的导入面板并自动解析 */
