@@ -1465,7 +1465,8 @@ check('C5 复制对象隔离：新卡与原卡互不影响（深拷贝 + 新 id 
     if (!/const scriptChanged = d\.rawScript !== _lastSent\.rawScript/.test(src)) return '分幕未按引用差量';
     if (!/function mapsSig\(/.test(src) || !/function stripMaps\(/.test(src)) return '缺少地图签名/发送剔除';
     if (!/if \(mapsChanged\) out\.maps = stripMaps\(/.test(src)) return '地图未按签名差量';
-    if (!/S\.rawScript = Object\.assign\(\{\}, S\.rawScript, \{ sceneDir:/.test(src)) return 'sceneDir 仍原地挂属性（引用判等会漏发）';
+    /* P5-11：scriptApplyScenes 已抽到 views/rawtext.js，写入改走 KP.set('rawScript', …)（同一断言口径） */
+    if (!/KP\.set\('rawScript', Object\.assign\(\{\}, S\.rawScript, \{ sceneDir:/.test(src)) return 'sceneDir 仍原地挂属性（引用判等会漏发）';
     return true;
   });
   check('P6-D2c 骰娘状态免整档读盘（StorePort 走 _doc 内存文档）', () => {
