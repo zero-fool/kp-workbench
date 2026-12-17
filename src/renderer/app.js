@@ -1493,7 +1493,7 @@
     _themeT = setTimeout(() => htmlEl.classList.remove('theme-switching'), 320);
     htmlEl.dataset.theme = name;
     S.settings.theme = name;
-    pushDensityAttr((S.settings.layout && S.settings.layout.density) || 'comfortable');
+    pushDensityAttr((S.settings.layout && S.settings.layout.density) || 'auto');
     buildThemeSelect();
     paintStatusBar();
     if (!skipPersist && window.api) persist();
@@ -5863,11 +5863,12 @@
       h += `<div class="setcard"><h4>主题皮肤</h4><div class="toolbar">`;
       for (const [k, l] of THEMES) h += `<button data-app="theme" data-theme="${k}" class="${S.settings.theme === k ? '' : 'ghost'}" onclick="WB.setTheme('${k}')">${l}</button>`;
       h += `</div></div>`;
-      const dens = (S.settings.layout && S.settings.layout.density) || 'comfortable';
+      const dens = (S.settings.layout && S.settings.layout.density) || 'auto';
       h += `<div class="setcard"><h4>卡片密度</h4><div class="toolbar">
-        <button data-app="dens" data-dens="comfortable" class="${dens !== 'compact' ? '' : 'ghost'}" onclick="WB.setDensity('comfortable')">舒适（宽松留白）</button>
+        <button data-app="dens" data-dens="auto" class="${dens === 'auto' ? '' : 'ghost'}" onclick="WB.setDensity('auto')">自动（≤1100 紧凑间距）</button>
+        <button data-app="dens" data-dens="comfortable" class="${dens === 'comfortable' ? '' : 'ghost'}" onclick="WB.setDensity('comfortable')">舒适（宽松留白）</button>
         <button data-app="dens" data-dens="compact" class="${dens === 'compact' ? '' : 'ghost'}" onclick="WB.setDensity('compact')">紧凑（信息密排）</button>
-        <span class="hint">影响卡片间距、字号与最小宽度；顶栏「▤ 密度」可快速切换。</span>
+        <span class="hint">自动档只压缩间距（卡片内边距 14→10、列表行 44→34），不改字号；顶栏「▤ 密度」可快速切换。</span>
       </div></div>`;
       const wname = (S.settings.appName) || '残火纪', wsub = (S.settings.appSub) || '';
       h += `<div class="setcard"><h4>工作台 / 团名（用于重命名团档案与窗口标题）</h4>
@@ -10821,28 +10822,61 @@
   }
 
   /* A2：两档密度切换 */
+  /* P3-N3：三档密度——auto（≤1100 自动切紧凑间距）/ comfortable / compact。
+   * auto 只改间距不改字号：窄屏压缩卡片内边距与列表行高，避免小字号影响可读性。 */
+  const DENSITIES = ['auto', 'comfortable', 'compact'];
+  const DENS_AUTO_BP = 1100;
+  function densityOf() {
+    const d = (S.settings && S.settings.layout && S.settings.layout.density) || 'auto';
+    return DENSITIES.indexOf(d) >= 0 ? d : 'auto';
+  }
   function setDensity(d) {
     if (!S.settings) S.settings = {};
     if (!S.settings.layout) S.settings.layout = {};
-    S.settings.layout.density = (d === 'compact') ? 'compact' : 'comfortable';
+    S.settings.layout.density = DENSITIES.indexOf(d) >= 0 ? d : 'auto';
     pushDensityAttr(S.settings.layout.density);
     persist();
     refreshAppearanceControls();
+    syncDensityBtn();
   }
   function toggleDensity() {
     if (!S.settings.layout) S.settings.layout = {};
-    const next = (S.settings.layout.density === 'compact') ? 'comfortable' : 'compact';
-    setDensity(next);
+    const cur = densityOf();
+    setDensity(DENSITIES[(DENSITIES.indexOf(cur) + 1) % DENSITIES.length]);
   }
   function pushDensityAttr(d) {
-    document.documentElement.dataset.density = d || 'comfortable';
+    const v = DENSITIES.indexOf(d) >= 0 ? d : 'auto';
+    const root = document.documentElement;
+    root.dataset.density = v;
+    const autoOn = v === 'auto' && window.innerWidth <= DENS_AUTO_BP;
+    if (v === 'auto' && autoOn) root.dataset.densAuto = 'on'; else root.removeAttribute('data-dens-auto');
+    syncDensityBtn();
   }
+  function densityLabel() {
+    const v = densityOf();
+    if (v === 'auto') return '自动（' + (window.innerWidth <= DENS_AUTO_BP ? '紧凑' : '舒适') + '）';
+    return v === 'compact' ? '紧凑' : '舒适';
+  }
+  function syncDensityBtn() {
+    const b = q('btnDensity');
+    if (b) b.title = '卡片密度：' + densityLabel() + '（点击切换 自动 → 舒适 → 紧凑）';
+  }
+  /* resize 160ms 防抖：拖窗口时只在停手后重算一次，避免连续重排 */
+  let _densT = 0;
+  function onDensityResize() {
+    if (_densT) clearTimeout(_densT);
+    _densT = setTimeout(() => {
+      _densT = 0;
+      pushDensityAttr(densityOf());
+    }, 160);
+  }
+  window.addEventListener('resize', onDensityResize);
   /* 就地刷新设置页「外观」面板的皮肤/密度按钮激活态（不整页重绘，保留未保存输入） */
   function refreshAppearanceControls() {
     if (S.view !== 'settings') return;
     const body = q('settingsBody'); if (!body) return;
     const theme = S.settings.theme || 'ember';
-    const dens = (S.settings.layout && S.settings.layout.density) || 'comfortable';
+    const dens = (S.settings.layout && S.settings.layout.density) || 'auto';
     body.querySelectorAll('button[data-app="theme"]').forEach(b => b.classList.toggle('ghost', b.dataset.theme !== theme));
     body.querySelectorAll('button[data-app="dens"]').forEach(b => b.classList.toggle('ghost', (b.dataset.dens || 'comfortable') !== dens));
   }

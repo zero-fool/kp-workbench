@@ -1044,6 +1044,23 @@ button.ghost.small-secondary{opacity:.85}
   --d-text:12.5px;
   --d-title:15px;
 }
+:root[data-density="auto"][data-dens-auto="on"]{
+  /* P3-N3 自动紧凑：只改间距，不改字号（字号沿用上面 comfortable 档的 --d-text/--d-title） */
+  --d-gap:12px;
+  --d-pad:10px;
+  --d-row:1.5;
+}
+/* 卡片内边距 12→9（骰娘通道卡实测 padding:12px） */
+:root[data-density="auto"][data-dens-auto="on"] .dice-channel-card{padding:9px}
+/* 档案柜列表行 40→34（实测 .cab-row 行高 40px，靠缩减内边距压缩 6px） */
+:root[data-density="auto"][data-dens-auto="on"] .cab-row{padding:6px 11px 6px 12px;margin-bottom:3px}
+:root[data-density="auto"][data-dens-auto="on"] .cab-list{padding:5px}
+/* 导航与页面标签同步压缩行高（侧栏行 44→38，页签 36→32），字号不动 */
+:root[data-density="auto"][data-dens-auto="on"] .nav{min-height:38px;padding:7px 11px}
+:root[data-density="auto"][data-dens-auto="on"] .vtab{padding:6px 12px 7px}
+/* 开团台卡片内边距随档位收紧（宽屏 14→12） */
+:root[data-density="auto"][data-dens-auto="on"] .gm-card{padding:12px}
+
 /* 卡片网格与卡片在大选中引用密度变量（置于文件末尾、同或更高特异性覆盖原 hardcode） */
 .cardgrid{grid-template-columns:repeat(auto-fill,minmax(var(--d-card-min),1fr));gap:var(--d-gap)}
 .card{padding:var(--d-pad);position:relative}
