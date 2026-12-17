@@ -7725,17 +7725,12 @@
    *   当前幕 + 待兑现伏笔 · 遭遇战 · 快捷骰 · 常用收藏。
    * 进入后隐藏侧栏与非常用顶栏入口；跳去任意常规视图即自动退出（_gmMode 不落盘）。
    * 设计原则：只做「聚合 + 就地操作」，不复制既有逻辑——每块都复用原视图的数据与动作函数。
+   * P5-5：视图实现已抽出到 views/gm.js（window.KPViews.gm），此处只留薄代理桩；
+   * _gmMode 仍由本文件的 gmEnter / gmExit 持有，模块经 KP.gmModeOn() 只读取得。
    * ============================================================ */
   function applyGmClass() {
-    const on = !!_gmMode;
-    if (document.body) document.body.classList.toggle('gm-on', on);
-    const btn = q('btnGmMode');
-    if (btn) {
-      btn.classList.toggle('on', on);
-      btn.title = on ? '退出开团模式（F2）' : '开团模式（F2）：一屏聚合 当前幕 / 待兑现伏笔 / 遭遇战 / 快捷骰 / 常用收藏';
-    }
-    const lab = q('gmBtnLabel');
-    if (lab) lab.textContent = on ? '退出开团' : '开团';
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.applyGmClass === 'function') return v.applyGmClass.apply(this, arguments);
   }
   function gmEnter() { _gmMode = true; applyGmClass(); switchView('gm'); }
   function gmExit() { _gmMode = false; applyGmClass(); switchView('dash'); }
@@ -7757,60 +7752,10 @@
     return (Array.isArray(sc.characters) ? sc.characters : [])
       .map(c => String((c && typeof c === 'object') ? (c.name || '') : (c == null ? '' : c))).filter(Boolean);
   }
-  /* 当前幕 + 待兑现伏笔
-   * P3-N1：只留幕名 / 进度 / 人物 / 3 条线索；时间、地点、道具移到「分幕」页与剧本原文；
-   * 未兑现伏笔放进卡内滚动区（.gm-pend），幕数再多也不会把整页顶出屏幕。 */
+  /* 当前幕 + 待兑现伏笔（视图实现已抽出到 views/gm.js，此处保留薄代理桩） */
   function gmScenePanel(box) {
-    if (!box) {
-      return `<section class="gm-card gm-scene">
-        <div class="gm-card-h"><b>🎬 当前幕</b></div>
-        <div class="empty">还没有剧本分幕。到「原始文本」导入团本后点「🎬 剧本分幕」，这里就会出现当前幕、人物与线索。
-          <div class="toolbar" style="margin-top:10px;justify-content:flex-start"><button onclick="WB.go('rawtext')">去导入 / 分幕</button></div></div>
-      </section>`;
-    }
-    const scenes = box.scenes, st = box.st, i = st.nowIdx;
-    const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
-    let h = `<section class="gm-card gm-scene">
-      <div class="gm-card-h"><b>🎬 当前幕</b><span class="gm-pos">${i >= 0 ? (i + 1) : 0}/${st.total}</span><span class="grow"></span>
-        <span class="hint">已完成 ${st.done}/${st.total} 幕 · ${pct}%</span></div>
-      <div class="gm-bar"><i style="width:${pct}%"></i></div>`;
-    if (i >= 0 && scenes[i]) {
-      const sc = scenes[i];
-      const clueArr = (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim());
-      const clueSt = scriptClueStates(box.prog, i, clueArr);
-      const ppl = gmPeople(sc);
-      h += `<div class="gm-now"><b>第 ${i + 1} 幕 · ${esc(sc.title || '未命名')}</b>
-        <span class="gm-st">${esc(scriptStLabel(scriptSceneProg(box.prog, i).st))}</span></div>`;
-      h += `<div class="gm-line"><span class="gm-k">出场</span><span class="gm-people" title="${esc(ppl.join('、') || '未明示')}">${ppl.length ? ppl.map(esc).join('、') : '<span class="hint">未明示</span>'}</span></div>`;
-      if (clueSt.length) {
-        h += `<div class="gm-cluelist">${clueSt.slice(0, 3).map((c, ci) => `<label class="gm-clue${c.done ? ' on' : ''}" title="勾选表示该伏笔已向玩家兑现"><input type="checkbox" ${c.done ? 'checked' : ''} onchange="WB.scriptToggleClue(${i},${ci})"><span>${esc(c.text)}</span></label>`).join('')}
-          ${clueSt.length > 3 ? `<span class="hint">本幕还有 ${clueSt.length - 3} 条线索，见「分幕」页</span>` : ''}</div>`;
-      } else {
-        h += `<div class="hint">本幕未标注线索 / 伏笔</div>`;
-      }
-    } else {
-      h += `<div class="empty">全部幕已完成。可重开进度，或导入新团本。</div>
-        <div class="toolbar" style="margin-top:8px"><button class="ghost small" onclick="WB.scriptReset()">重开进度</button></div>`;
-    }
-    h += `<div class="gm-sub">未兑现伏笔 ${st.pending.length} 条</div>
-      <div class="gm-scroll gm-pend">`;
-    if (st.pending.length) {
-      h += `<div class="gm-chips">` + st.pending.map(p =>
-        `<span class="gm-chip" title="第 ${p.scene} 幕 · ${esc(p.title)}：${esc(p.text)}" onclick="WB.scriptJump(${p.scene - 1})" tabindex="0" role="button">第${p.scene}幕 · ${esc(trunc(p.text, 16))}</span>`).join('') + `</div>`;
-    } else {
-      h += `<div class="hint">${st.cluesTotal ? '伏笔已全部兑现，可安心推进。' : '本剧本未标注线索/伏笔。'}</div>`;
-    }
-    h += `</div>`;
-    if (i >= 0 && scenes[i]) {
-      h += `<div class="toolbar gm-acts">
-        ${i > 0 ? `<button class="ghost small" onclick="WB.gmSceneGo(${i - 1})" title="把上一幕设为进行中">◀ 上一幕</button>` : ''}
-        ${i < scenes.length - 1 ? `<button class="small" onclick="WB.gmSceneGo(${i + 1})" title="推进到下一幕：当前幕自动收尾为已完成">下一幕 ▶</button>` : `<span class="hint">已到最后一幕</span>`}
-        <span class="grow"></span>
-        <button class="ghost small" onclick="WB.gmSceneDetail()" title="打开只读「分幕」页：左列全部幕、右侧本幕详情">🎬 分幕详情</button>
-        <button class="ghost small" onclick="WB.scriptChecklist()" title="把本幕要素与待兑现伏笔整理成提示词，填入侧栏对话">📋 本幕清单</button></div>`;
-    }
-    h += `</section>`;
-    return h;
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.gmScenePanel === 'function') return v.gmScenePanel.apply(this, arguments);
   }
   /* 遭遇战：内嵌当前进行中遭遇的面板（复用 renderEncBoard），无进行中则给新建入口 */
   function gmEncPanel() {
@@ -7847,69 +7792,28 @@
       <div id="gmDiceOut" class="gm-diceout">${gmLastRollHtml()}</div>
     </section>`;
   }
-  /* 常用收藏：卡面（宽屏）与顶栏 ⋯ 抽屉（≤1100）共用同一段内容 */
+  /* 常用收藏：卡面（宽屏）与顶栏 ⋯ 抽屉（≤1100）共用同一段内容
+   * （视图实现已抽出到 views/gm.js，以下保留薄代理桩） */
   function gmFavBody() {
-    const chips = [];
-    for (const k of KINDS) for (const id of favIds(k)) {
-      const it = (S.data.entities[k] || []).find(x => x.id === id);
-      if (!it) continue;
-      const nm = it.name || it.title || '未命名';
-      chips.push(`<span class="gm-chip" onclick="WB.go('${k}')" tabindex="0" role="button" title="${esc(DATA_TYPE[k])} · ${esc(nm)}">${esc(nm)}<span class="gm-chip-k">${esc(DATA_TYPE[k])}</span></span>`);
-    }
-    return chips.length ? `<div class="gm-chips">${chips.join('')}</div>`
-      : '<div class="hint">还没有收藏。在资料卡右上角点 ☆ 收藏，常用的卡就会出现在这里，开团时一键直达。</div>';
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.gmFavBody === 'function') return v.gmFavBody.apply(this, arguments);
   }
   function gmFavPanel() {
-    const n = KINDS.reduce((s, k) => s + favIds(k).length, 0);
-    return `<section class="gm-card gm-fav">
-      <div class="gm-card-h"><b>★ 常用收藏</b><span class="grow"></span><span class="hint">${n} 条</span></div>
-      <div class="gm-scroll">${gmFavBody()}</div>
-    </section>`;
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.gmFavPanel === 'function') return v.gmFavPanel.apply(this, arguments);
   }
   /* ≤1100：常用收藏收进顶栏 ⋯ 抽屉（宽屏仍留在网格右下格） */
   function gmFavMore() {
-    const m = q('gmFavDrawer'); if (!m) return;
-    const open = m.hidden !== true;
-    closeAllMenus();
-    if (!open) {
-      m.hidden = false;
-      const b = q('gmMoreBtn'); if (b) b.setAttribute('aria-expanded', 'true');
-    }
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.gmFavMore === 'function') return v.gmFavMore.apply(this, arguments);
   }
   function closeGmFav() {
-    const m = q('gmFavDrawer'); if (m) m.hidden = true;
-    const b = q('gmMoreBtn'); if (b) b.setAttribute('aria-expanded', 'false');
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.closeGmFav === 'function') return v.closeGmFav.apply(this, arguments);
   }
   function renderGM() {
-    let html = `<div class="gm-shell">
-      <div class="gm-top">
-        <span class="gm-live">开团模式</span>
-        <span class="hint gm-top-hint">一屏完成常用操作 · F2 或右侧「退出开团」返回常规布局</span>
-        <span class="grow"></span>
-        <div class="toolbar gm-quick">
-          <button class="ghost small" onclick="WB.openPalette()">⌘ 命令面板</button>
-          <button class="ghost small" onclick="WB.openQuickNote()">📝 便签</button>
-          <button class="ghost small" onclick="WB.go('maps')">🗺 地图</button>
-          <button class="ghost small" onclick="WB.go('logs')">🕮 日志</button>
-          <button class="ghost small" onclick="WB.go('search')">⌕ 搜索</button>
-          <div class="more-anchor gm-fav-anchor">
-            <button class="ghost small gm-more" id="gmMoreBtn" aria-haspopup="true" aria-expanded="false" onclick="WB.gmFavMore()" title="常用收藏（窄屏收进这里）">⋯</button>
-            <div class="more-menu gm-favmenu" id="gmFavDrawer" hidden onclick="WB.closeGmFav()">
-              <div class="gm-favmenu-h">★ 常用收藏</div>${gmFavBody()}
-            </div>
-          </div>
-          <button class="ghost small" onclick="WB.gmExit()">✕ 退出开团</button>
-        </div>
-      </div>
-      <div class="gm-body"><div class="gm-grid">
-        ${gmScenePanel(gmScriptBox())}
-        ${gmEncPanel()}
-        ${gmDicePanel()}
-        ${gmFavPanel()}
-      </div></div>
-    </div>`;
-    contentInner(html);
-    const c = q('content'); if (c) c.classList.add('gm-mode');
+    const v = window.KPViews && window.KPViews.gm;
+    if (v && typeof v.renderGM === 'function') return v.renderGM.apply(this, arguments);
   }
   /* 开团模式下就地投骰：不整体重绘（避免打断连续投掷），仅刷新结果区与遭遇面板 */
   function gmRoll(expr) {
@@ -12291,7 +12195,10 @@
       /* P5-3：标签视图要用的数据汇总与改写入口 */
       tagRename, tagMerge, escKindParam,
       /* P5-4：分幕页要用的剧本只读视图（进度/线索/状态标签）与出场人物提取 */
-      gmPeople, renderInline, scriptProgRead, scriptStats, scriptSceneProg, scriptClueStates, scriptStLabel
+      gmPeople, renderInline, scriptProgRead, scriptStats, scriptSceneProg, scriptClueStates, scriptStLabel,
+      /* P5-5：开团台要用的幕/遭遇/快捷骰子块渲染、收藏与抽屉开关；
+         _gmMode 仍在本闭包，用只读取值器交给模块（模块不直接读闭包变量） */
+      trunc, gmScriptBox, gmEncPanel, gmDicePanel, closeAllMenus, gmModeOn: () => !!_gmMode
     });
     /* 兜底：ctx 水合之后才注册的工厂（运行期热挂载）仍按老规矩实例化；
        常规启动下 factories 已被 ctx 换成实例对象，此循环为空转。 */
