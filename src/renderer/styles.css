@@ -1869,14 +1869,50 @@ button:hover>.ic{transform:translateY(-1px)}
 .gm-on #winBar .top-actions #btnTopMore{display:none !important}
 .gm-on #winBar .top-actions{margin-left:auto}
 .gm-on #btnGmMode{color:var(--accent-ink-strong);border-color:var(--accent)}
-.gm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;
-  border-bottom:1px solid var(--line);background:var(--panel);margin:-16px -16px 16px}
+/* P3-N1：开团台改 2×2 网格——外壳不再走正文滚动，四张卡各占一格，页内 scrollH-clientH 恒为 0；
+   卡片自身给内部滚动区（伏笔清单 / 遭遇战面板），窄屏把常用收藏收进顶栏 ⋯ 抽屉。 */
+.content.gm-mode{overflow:hidden;padding:0;display:flex;flex-direction:column}
+.gm-shell{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.gm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;flex:0 0 auto;
+  border-bottom:1px solid var(--line);background:var(--panel)}
 .gm-live{font-weight:700;color:var(--accent-ink-strong);margin-right:4px}
-.gm-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px}
-@media (max-width:1080px){.gm-grid{grid-template-columns:1fr}}
-.gm-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.gm-body{flex:1 1 auto;min-height:0;display:flex;padding:12px 14px 14px}
+.gm-grid{flex:1 1 auto;min-height:0;display:grid;gap:12px;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
 .gm-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column}
+  box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+/* 卡内滚动区：flex:1 吃掉剩余高度，内容多了只滚自己、不撑高页面 */
+.gm-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+.gm-enc{display:flex;min-height:0}
+.gm-enc>.gm-card{flex:1 1 auto}
+.gm-scene .gm-pend{flex:1 1 auto;min-height:54px;margin-top:6px}
+.gm-scene .gm-scroll.gm-pend{max-height:none}
+.gm-fav-anchor{position:relative;display:inline-flex}
+.gm-more{display:none}
+.gm-favmenu{min-width:250px;max-width:min(420px,86vw);padding:10px}
+.gm-favmenu .gm-chips{max-height:none;margin-top:2px}
+.gm-favmenu-h{font-size:12px;font-weight:600;color:var(--ink-soft);padding:2px 4px 6px}
+@media (max-width:1100px){
+  /* ≤1100：常用收藏进 ⋯ 抽屉；左列当前幕占满两行，右列上遭遇战 / 下快捷骰 */
+  .gm-fav{display:none!important}
+  .gm-more{display:inline-flex}
+  .gm-scene{grid-column:1;grid-row:1 / span 2}
+  .gm-enc{grid-column:2;grid-row:1}
+  .gm-dice{grid-column:2;grid-row:2}
+  .gm-top{padding:6px 10px}
+  .gm-body{padding:10px}
+  .gm-card{padding:9px}
+  .gm-card-h{margin-bottom:8px}
+  .gm-dice .gm-card-h{margin-bottom:4px}
+  .gm-dice .gm-die{padding:4px 0}
+}
+@media (max-width:780px){
+  /* 极窄：退化为单列纵向滚动（此时内容自身可滚，仍不产生横向溢出） */
+  .content.gm-mode{overflow-y:auto}
+  .gm-grid{display:flex;flex-direction:column}
+  .gm-card{overflow:visible}
+  .gm-scene,.gm-enc,.gm-dice{grid-column:auto;grid-row:auto}
+}
 .gm-card-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:600}
 .gm-card-h .grow{flex:1}
 .gm-bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-bottom:12px}
@@ -1907,6 +1943,25 @@ button:hover>.ic{transform:translateY(-1px)}
 .gm-rollres{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gm-total{font-size:18px;font-weight:700;color:var(--accent-ink-strong)}
 .gm-grade{margin-left:8px;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--panel)}
+/* P3-N1：当前幕精简——只留幕名 / 进度 / 人物 / 3 条线索；伏笔清单占卡内滚动区 */
+.gm-pos{font-family:var(--mono);font-size:11px;color:var(--ink-faint)}
+.gm-scene .gm-bar{margin-bottom:10px}
+.gm-scene .gm-now{margin-bottom:8px}
+.gm-people{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.gm-cluelist{display:flex;flex-direction:column;gap:5px;margin:2px 0 0}
+.gm-cluelist .gm-clue{width:100%;box-sizing:border-box}
+.gm-cluelist .gm-clue span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gm-cluelist .hint{font-size:11.5px}
+.gm-pend .gm-chips{max-height:none;overflow:visible;margin-top:0}
+.gm-enc .gm-scroll{padding-right:2px}
+.gm-enc .empty{padding:14px 10px}
+.gm-dice{overflow-y:auto;overflow-x:hidden}
+.gm-dice .gm-card-h{margin-bottom:6px}
+.gm-dice .gm-dicegrid{margin:6px 0;gap:6px}
+.gm-dice .gm-die{padding:6px 0}
+.gm-dice .gm-dicein{margin:6px 0 0}
+.gm-dice .gm-diceout{margin-top:6px;flex:0 0 auto;min-height:24px;max-height:40px;padding:4px 8px;overflow:auto;white-space:nowrap}
+.gm-dice .gm-lastroll{flex-wrap:nowrap;min-width:0}
 
 /* ===== U1-4 就地帮助气泡 ===== */
 .helptip{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;
