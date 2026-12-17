@@ -1636,6 +1636,7 @@
     else if (view === 'diceaichat') renderDiceAIChat();
     else if (view === 'dicememe') renderDiceMeme();
     else if (view === 'stats') renderStats();
+    else if (view === 'scenes') renderScenes();
     else if (view === 'runlog') renderRunlog();
     else if (view === 'gm') renderGM();
   }
@@ -6811,6 +6812,7 @@
     { v: 'dicehost', ic: 'i-bubbles', t: '连 QQ 骰娘' }, { v: 'dice', ic: 'i-die', t: '本地掷骰' }, { v: 'dicework', ic: 'i-compass', t: '骰娘工作台' },
     { v: 'diceai', ic: 'i-toggle', t: '骰娘 AI 功能开关' }, { v: 'diceaihub', ic: 'i-db', t: 'AI 中枢（模型管理）' }, { v: 'diceaichat', ic: 'i-chat', t: '群聊 AI 行为' }, { v: 'dicememe', ic: 'i-picture', t: '表情包库' },
     { v: 'encounter', ic: 'i-bolt', t: '临场战斗' }, { v: 'stats', ic: 'i-chart', t: '统计分析' },
+    { v: 'scenes', ic: 'i-lines', t: '分幕（只读）' },
     { v: 'gm', ic: 'i-d20', t: '开团模式（集中驾驶舱）' },
     { v: 'settings', ic: 'i-sliders', t: '偏好设置' }, { v: 'datasteward', ic: 'i-db', t: '数据管家' },
     { v: 'help', ic: 'i-help', t: '帮助中心' }, { v: 'changelog', ic: 'i-megaphone', t: '更新公告' }, { v: 'runlog', ic: 'i-clock', t: '运行记录' }
@@ -7764,6 +7766,93 @@
     const el = q('sceneCard' + idx);
     if (el) { try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { el.scrollIntoView(); } el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); toast('已定位到第 ' + (idx + 1) + ' 幕', ''); }
   }
+  /* ============================================================
+   * P3-N2 分幕独立页（备团与复盘 · 第 6 页签）
+   * 左列 258px 分幕列表 + 右侧当前幕详情，专给「备团时通读一遍」用。
+   * 严格只读：数据只来自 S.rawScript.scenes 与 scriptProgRead（只算不写），
+   * 选幕只改内存里的 _scenePick，不落盘、不新增存储字段；
+   * 需要改状态/勾线索时给明确出口（剧本原文 · 设为当前 / 回开团台）。
+   * ============================================================ */
+  let _scenePick = -1;
+  function scenePick(idx) {
+    _scenePick = Math.max(0, Number(idx) || 0);
+    if (S.view === 'scenes') renderScenes();
+  }
+  function gmSceneDetail() {
+    const box = gmScriptBox();
+    const i = box ? box.st.nowIdx : -1;
+    if (i >= 0) _scenePick = i;
+    switchView('scenes');
+  }
+  function sceneStatusCounts(script, prog) {
+    const st = scriptStats(script, prog);
+    return st;
+  }
+  function sceneDetailHtml(sc, i, total, prog) {
+    const e = scriptSceneProg(prog, i);
+    const loc = (Array.isArray(sc.location) ? sc.location : []).map(String).filter(Boolean);
+    const ppl = gmPeople(sc);
+    const props = (Array.isArray(sc.props) ? sc.props : []).map(String).filter(Boolean);
+    const clues = (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim());
+    const clueSt = scriptClueStates(prog, i, clues);
+    const plot = String(sc.plot || '').trim();
+    return `<div class="sc-dhead">
+      <div class="sc-dno">第 ${i + 1} / ${total} 幕</div>
+      <h2 class="sc-dtitle">${esc(sc.title || '未命名')}</h2>
+      <span class="gm-st">${esc(scriptStLabel(e.st))}</span>
+    </div>
+    <div class="sc-meta">
+      ${sc.time ? `<div class="sc-mrow"><span class="sc-mk">时间</span><span>${esc(sc.time)}</span></div>` : ''}
+      <div class="sc-mrow"><span class="sc-mk">地点</span><span>${loc.length ? loc.map(esc).join('、') : '<span class="hint">未明示</span>'}</span></div>
+      <div class="sc-mrow"><span class="sc-mk">出场</span><span>${ppl.length ? ppl.map(esc).join('、') : '<span class="hint">未明示</span>'}</span></div>
+      <div class="sc-mrow"><span class="sc-mk">道具/机关</span><span>${props.length ? props.map(esc).join('、') : '<span class="hint">无</span>'}</span></div>
+    </div>
+    ${plot ? `<div class="sc-sec"><div class="sc-sec-h">剧情经过</div><div class="sc-plot">${renderInline(plot)}</div></div>` : ''}
+    <div class="sc-sec"><div class="sc-sec-h">关键线索 / 伏笔<span class="hint">（兑现 ${clueSt.filter(c => c.done).length}/${clueSt.length}，只读）</span></div>
+      ${clueSt.length ? `<ul class="sc-clues">${clueSt.map(c => `<li class="sc-clue${c.done ? ' on' : ''}"><span class="sc-ck">${c.done ? '☑' : '☐'}</span><span>${esc(c.text)}</span></li>`).join('')}</ul>` : '<div class="hint">本幕未标注线索 / 伏笔</div>'}
+    </div>
+    ${e.note ? `<div class="sc-sec"><div class="sc-sec-h">现场备注</div><div class="sc-note">${esc(e.note)}</div></div>` : ''}
+    <div class="sc-readonly">本页只读：不会写入任何数据。需要改状态 / 勾线索请到「剧本原文」或开团台。</div>
+    <div class="toolbar sc-acts">
+      <button class="ghost small" onclick="WB.scriptJump(${i})">在剧本原文中定位</button>
+      <button class="ghost small" onclick="WB.gmEnter()">回开团台</button>
+    </div>`;
+  }
+  function renderScenes() {
+    const script = S.rawScript;
+    const scenes = (script && Array.isArray(script.scenes)) ? script.scenes : [];
+    if (!scenes.length) {
+      contentInner(`<div class="sc-wrap"><div class="sc-empty">
+        <div class="empty">还没有剧本分幕。到「剧本原文」导入团本并点「🎬 剧本分幕」，分幕结果会按幕列在这里（本页只读）。
+          <div class="toolbar" style="margin-top:12px;justify-content:center"><button onclick="WB.go('rawtext')">去导入 / 分幕</button></div></div>
+      </div></div>`);
+      q('content').classList.add('sc-mode');
+      return;
+    }
+    const prog = scriptProgRead(script);
+    const st = sceneStatusCounts(script, prog);
+    if (_scenePick < 0 || _scenePick >= scenes.length) _scenePick = st.nowIdx >= 0 ? st.nowIdx : 0;
+    const list = scenes.map((sc, i) => {
+      const e = scriptSceneProg(prog, i);
+      const clueN = (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim()).length;
+      const doneN = scriptClueStates(prog, i, (Array.isArray(sc.clues) ? sc.clues : []).map(String).filter(x => x.trim())).filter(c => c.done).length;
+      return `<button class="sc-item st-${e.st}${i === _scenePick ? ' on' : ''}" onclick="WB.scenePick(${i})" title="${esc(sc.title || '')}">
+        <span class="sc-no">第 ${i + 1} 幕</span>
+        <span class="sc-nm">${esc(sc.title || '未命名')}</span>
+        <span class="sc-badges"><span class="sc-st st-${e.st}">${esc(scriptStLabel(e.st))}</span>${clueN ? `<span class="sc-clueb">伏笔 ${doneN}/${clueN}</span>` : ''}</span>
+      </button>`;
+    }).join('');
+    const cur = scenes[_scenePick] || {};
+    contentInner(`<div class="sc-wrap">
+      <aside class="sc-list">
+        <div class="sc-list-h">分幕列表<span class="hint">共 ${scenes.length} 幕 · 已完成 ${st.done}</span></div>
+        ${list}
+      </aside>
+      <main class="sc-main">${sceneDetailHtml(cur, _scenePick, scenes.length, prog)}</main>
+    </div>`);
+    q('content').classList.add('sc-mode');
+  }
+
   /* 重开进度：清空全部状态/兑现/备注，剧本原文不动 */
   async function scriptReset() {
     const script = S.rawScript;
@@ -7879,6 +7968,7 @@
         ${i > 0 ? `<button class="ghost small" onclick="WB.gmSceneGo(${i - 1})" title="把上一幕设为进行中">◀ 上一幕</button>` : ''}
         ${i < scenes.length - 1 ? `<button class="small" onclick="WB.gmSceneGo(${i + 1})" title="推进到下一幕：当前幕自动收尾为已完成">下一幕 ▶</button>` : `<span class="hint">已到最后一幕</span>`}
         <span class="grow"></span>
+        <button class="ghost small" onclick="WB.gmSceneDetail()" title="打开只读「分幕」页：左列全部幕、右侧本幕详情">🎬 分幕详情</button>
         <button class="ghost small" onclick="WB.scriptChecklist()" title="把本幕要素与待兑现伏笔整理成提示词，填入侧栏对话">📋 本幕清单</button></div>`;
     }
     h += `</section>`;
@@ -10915,7 +11005,7 @@
     scriptRerun, scriptRecheck, sceneRegen, sceneAccept, scriptVersions, sceneCompareVersion,
     splitExportSample, splitPeekClose,
     scriptStatusCycle, scriptGoto, scriptToggleClue, scriptNoteSet, scriptReset, scriptChecklist, scriptJump,
-    gmEnter, gmExit, toggleGmMode, gmSceneGo, gmRoll, gmFavMore, closeGmFav,
+    gmEnter, gmExit, toggleGmMode, gmSceneGo, gmRoll, gmFavMore, closeGmFav, gmSceneDetail, scenePick,
     plotSummary, commitPlotPoints, storySuggest, dismissChatHint,
     mapNew, mapDel, mapOpen, mapBack, mapMode, mapToggleGrid, mapGridSize, mapFinishRegion, mapUpload, mapTemplate,
     mapEditMarker, mapSaveMarker, mapDelMarker, mapFit, mapExportImg,
